@@ -175,6 +175,30 @@ class DeepSeekHCTests(unittest.TestCase):
 
 
 class ModuleSemanticsTests(unittest.TestCase):
+    def test_minimax_m3_overview_keeps_trace_and_separates_layer_types(self):
+        from modelviz_assets.minimax_m3 import build
+        text = dict(hidden_size=16, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2,
+                    head_dim=4, num_local_experts=8, num_experts_per_tok=2, vocab_size=32,
+                    dense_intermediate_size=32, intermediate_size=8, shared_intermediate_size=8,
+                    moe_layer_freq=[0,1], sparse_attention_config=dict(sparse_attention_freq=[0,1],
+                    sparse_num_index_heads=2, sparse_index_dim=4, sparse_block_size=8, sparse_topk_blocks=2))
+        vision = dict(hidden_size=4,num_channels=3,num_hidden_layers=2,patch_size=2,
+                      img_token_compression_config=dict(spatial_merge_size=2,temporal_patch_size=2))
+        paths = ["","lm_head","model.language_model.norm","model.language_model.embed_tokens"]
+        for i in range(2):
+            paths.extend(f"model.language_model.layers.{i}.{suffix}" for suffix in
+                         ("input_layernorm","post_attention_layernorm","self_attn.q_proj","self_attn.k_proj",
+                          "self_attn.v_proj","self_attn.o_proj"))
+        trace = [dict(path=p,nodes=[],edges=[]) for p in paths]
+        extra,tower=build(dict(text_config=text,vision_config=vision),trace)
+        all_graphs=trace+extra
+        self.assertEqual(all_graphs[tower["root"]]["path"],"m3.overview")
+        self.assertEqual([[all_graphs[j]["path"] for j in l["panels"]] for l in tower["layers"]],
+                         [["dense"],["expert","moe"]])
+        for i in range(2):
+            att=next(g for g in extra if g["path"]==f"layers.{i}.attention")
+            self.assertEqual(any(all_graphs[j]["path"]=="indexer" for _,j in att["nodes"] if j is not None),bool(i))
+
     def test_two_families_and_unmatched_implementations(self):
         import torch.nn as nn
         from transformers.models.llama.modeling_llama import LlamaConfig, LlamaMLP

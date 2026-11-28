@@ -44,7 +44,7 @@ if(model.overview){
    const index=byPath.get(button.dataset.open);
    button.hidden=index===undefined;
    if(!button.hidden){
-     button.textContent=model.graphs[index].title;
+     button.textContent=button.dataset.open===''&&index!==tower.root?'整模数据流 · 样例前向':model.graphs[index].title;
      button.onclick=()=>go(index)
    }
  }

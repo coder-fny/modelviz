@@ -1,7 +1,7 @@
 """Bind the tower layout to the same graphs as drill-down. No model labels live here."""
 
 
-def overview(config, graphs):
+def overview(config, graphs, root_path=""):
     paths = {g["path"]: i for i, g in enumerate(graphs)}
     if len(paths) != len(graphs):
         raise ValueError("专用图含重复模块路径")
@@ -19,7 +19,7 @@ def overview(config, graphs):
             raise ValueError(f"专用图无法确定{description}")
         return values[0]
 
-    root = graphs[paths[""]]
+    root = graphs[paths[root_path]]
     stack = unique([i for i, (_, child) in enumerate(root["nodes"]) if child == paths["layers"]], "解码器入口")
     layer_list = graphs[paths["layers"]]["nodes"]
     count = config.get("text_config", config)["num_hidden_layers"]
@@ -46,4 +46,4 @@ def overview(config, graphs):
                      and graphs[c]["path"] in {"moe", "dense", "hash_moe"}], "前馈子图")
         experts = [c for _, c in graphs[ff]["nodes"] if c is not None and graphs[c]["path"] == "expert"]
         variants.append(dict(graph=index, entry=entry, exit=exit_node, panels=experts + [ff]))
-    return dict(root=paths[""], stack=stack, layers=variants)
+    return dict(root=paths[root_path], stack=stack, layers=variants)

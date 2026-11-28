@@ -351,6 +351,18 @@ def report(args):
 
 
 def render_report(args, name, config, modules, graphs, mode, message, description=None, overview=None, semantic_data=None):
+    if config.get("model_type") == "minimax_m3_vl" and graphs and overview is None:
+        from modelviz_assets import minimax_m3
+        if minimax_m3.matches(config):
+            details = (semantic_data or {}).get("graphs", [])
+            try:
+                extra, overview = minimax_m3.build(config, list(graphs) + details)
+            except (KeyError, ValueError, IndexError) as exc:
+                message += f" 当前追踪与 MiniMax-M3 总览不匹配（{exc}）。"
+            else:
+                semantic_data = {**(semantic_data or {}), "graphs": details + extra}
+                modules = {**modules, **{g["path"]: g["title"] for g in extra}}
+                description = "源码架构总览 · 点击层号切换注意力和前馈结构，可从「整模数据流」查看样例前向。"
     payload = dict(name=name, config=config, modules=modules, graphs=graphs, mode=mode,
                    message=message,batch=args.batch,seq=args.seq,description=description,overview=overview)
     if semantic_data:

@@ -92,7 +92,7 @@ function renderTower(cover, tower, layerIndex, kinds) {
   cover.replaceChildren(svg);
   text(axis,38,title,34,{fill:'#21624f','font-weight':750});
   text(axis,58,'共 '+tower.layers.length+' 个解码层 · 层号从 0 开始',14,{fill:'#59554e'});
-  text(500,42,model.mode+'   ·   B 批大小    S 序列长度',15,{'text-anchor':'start',fill:'#59554e'});
+  text(500,42,(root.source_derived?'源码推导图':model.mode)+'   ·   B 批大小    S 序列长度',15,{'text-anchor':'start',fill:'#59554e'});
   frame(14,64,447,bottom-64,gray,'#354f44');
   frame(49,blockTop,385,blockBottom-blockTop,amber,'#354f44');
   const badge=add('g',{});
@@ -167,7 +167,7 @@ function renderTower(cover, tower, layerIndex, kinds) {
       for(const [id,v] of pos){
         let label=g.nodes[id][0];
         if(id===shared)label+=' × '+cfg.n_shared_experts;
-        if(id===expert)label='路由专家 · '+cfg.n_routed_experts+' 选 '+cfg.num_experts_per_tok;
+        if(id===expert)label='路由专家 · '+(cfg.n_routed_experts??cfg.num_local_experts)+' 选 '+cfg.num_experts_per_tok;
         node(g,id,v.x,v.y,v.w,'#fff','#20201e',false,label);
       }
       return;
