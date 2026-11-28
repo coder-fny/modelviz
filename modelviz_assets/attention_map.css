@@ -1,0 +1,8 @@
+.attention-map{margin:0 0 12px;padding:14px clamp(13px,1.5vw,22px);border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink)}
+.attention-map>div:first-child,.attention-legend{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap}
+.attention-map strong{font-size:16px}.attention-map>div:first-child span{color:var(--green);font-weight:600;font-size:13px}
+.attention-legend{margin-top:5px;color:var(--muted);font-size:12px}.attention-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.attention-strip{margin-top:10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:4px}
+.attention-strip button{min-width:0;min-height:28px;padding:2px 0;font:12px/1.4 var(--mono);background:#fff;color:var(--ink);border:1px solid var(--line);border-bottom:4px solid;border-radius:4px}
+.attention-strip button[aria-pressed=true]{background:#163e33;color:white;font-weight:700;outline:1px solid #163e33}
+.attention-strip button:focus-visible{outline:2px solid var(--green);outline-offset:1px}

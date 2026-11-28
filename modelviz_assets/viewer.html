@@ -1,0 +1,138 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>模型结构</title>
+<style>/* REPORT_THEME */
+/* ATTENTION_CSS */</style>
+<header class="mast"><div class="shell"><span class="brand"><span class="mark" aria-hidden="true"><i></i></span>ModelViz</span><span class="repo" id="repo"></span></div></header>
+<main class="shell"><div class="hero"><div><h1 id="name"></h1><p class="intro" id="status"></p></div></div>
+<div class="workspace"><aside class="tools" aria-label="图表控制">
+<nav class="tool-section" id="towerNav" hidden><h2>模型导航</h2><div class="nav-links"><button hidden id="home">架构总览</button><button data-open="">整模数据流</button><button data-open="vision">视觉分支</button><button data-open="engram">Engram</button><button data-open="draft">DSpark</button></div></nav>
+<details open id="moduleTools" class="tool-section"><summary>定位模块</summary><label class="field">搜索路径<input type="search" id="search" placeholder="如 attention.query"></label><label class="field">模块路径<select aria-label="模块路径" id="paths"></select></label></details></aside>
+<div class="content"><!-- MODEL_PARAMETERS --><div id="attentionMap"></div><section class="sheet"><div class="sheetbar"><h2 id="overviewTitle" hidden>架构总览</h2><h2 id="heading"></h2><div class="actions"><button id="zoomTower" aria-pressed="false" hidden>放大总览</button><button id="back">← 返回</button></div></div><div hidden id="cover"></div><div id="drawing"></div></section>
+<details class="info"><summary>配置与解析信息</summary><p id="msg"></p><pre id="cfg"></pre></details></div></div></main>
+<script>/* VIZ_RUNTIME */</script><script>
+const model=/* MODEL_DATA */;
+const el=id=>document.getElementById(id),historyStack=[],entries=Object.entries(model.modules);
+const recordedCount=model.graphs.length;
+for(const graph of model.semantics?.graphs||[])model.graphs.push(graph);
+const byPath=new Map();model.graphs.forEach((g,i)=>{if(!byPath.has(g.path))byPath.set(g.path,i)});
+const children=new Map();for(const [path] of entries){if(!path)continue;const p=path.split('.').slice(0,-1).join('.');if(!children.has(p))children.set(p,[]);children.get(p).push(path)}
+const q=JSON.stringify;let view=null,generation=0;let engine=model.graphs.length?Promise.resolve().then(()=>Viz.instance()).catch(()=>null):null;
+el('name').textContent=model.name.split('/').pop();el('repo').textContent=model.name;document.title=model.name+' · 模型结构';
+el('status').textContent=model.description||model.mode+(recordedCount?' · meta 前向 · B='+model.batch+'，S='+model.seq:'');
+if(model.overview&&matchMedia('(max-width:800px)').matches)el('moduleTools').open=false;
+el('msg').textContent=model.message;el('cfg').textContent=JSON.stringify(model.config,null,2);
+/* ATTENTION_MAP */
+/* FLOW_LAYOUT */
+/* TOWER_RENDERER */
+const coverView=Symbol('architecture overview');
+const kinds=reportAttention(model);
+const config=model.config.text_config||model.config;
+const isDecoder=kinds.length||model.config.architectures?.some(name=>/CausalLM|GPT2LMHeadModel/.test(name));
+const layerPaths=!model.overview&&isDecoder?decoderPaths(model,config.num_hidden_layers??config.n_layer??config.num_layers):[];
+const layerTargets=layerPaths.map(selectPath);
+const selectMappedLayer=model.overview?null:
+ attentionMap(el('attentionMap'),kinds.length?kinds:layerPaths.map(()=>''),0,0,i=>{
+   if(!layerTargets.length)return;
+   if(layerTargets.includes(view))display(layerTargets[i]);else go(layerTargets[i])
+ });
+if(model.overview){
+ document.body.classList.add('has-cover');
+ el('home').hidden=false;el('towerNav').hidden=false;
+ const tower=model.overview, cover=el('cover');
+ const zoom=el('zoomTower');
+ zoom.onclick=()=>{const on=cover.classList.toggle('zoom');zoom.textContent=on?'适应宽度':'放大总览';zoom.setAttribute('aria-pressed',String(on))};
+ for(const button of el('towerNav').querySelectorAll('[data-open]')){
+   const index=byPath.get(button.dataset.open);
+   button.hidden=index===undefined;
+   if(!button.hidden){
+     button.textContent=model.graphs[index].title;
+     button.onclick=()=>go(index)
+   }
+ }
+ const drawTower=i=>renderTower(cover,tower,i,kinds);
+ const initial=Math.min(14,tower.layers.length-1);
+ const engramLayers=tower.layers.flatMap(({graph},i)=>
+   model.graphs[graph].nodes.some(([,child])=>model.graphs[child]?.path==='engram')?[i]:[]);
+ attentionMap(el('attentionMap'),kinds.length?kinds:tower.layers.map(()=>''),0,initial,drawTower,engramLayers);
+ drawTower(initial);
+ el('home').onclick=()=>{historyStack.length=0;display(coverView)};
+}
+function populate(){const needle=el('search').value.toLowerCase();el('paths').replaceChildren();for(const [path,title] of entries){if((path+' '+title).toLowerCase().includes(needle)){el('paths').add(new Option((path||'整模')+' · '+title,path))}}}
+function go(target){if(view!==null)historyStack.push(view);display(target);window.scrollTo(0,0)}
+function destination(graph,id){
+ const child=graph.nodes[id][1];
+ return child==null?{owner:model.graphs.indexOf(graph),id}:child
+}
+function nodeButton(graph,id){
+ const button=document.createElement('button');
+ button.textContent=graph.nodes[id][0];button.onclick=()=>go(destination(graph,id));return button
+}
+function neighborhood(graph,id){
+ const incident=graph.edges.filter(([a,b])=>a===id||b===id);
+ const ids=[id,...new Set(incident.flatMap(([a,b])=>[a,b]).filter(n=>n!==id))];
+ const local=new Map(ids.map((n,i)=>[n,i]));
+ return {nodes:ids.map(n=>graph.nodes[n]),edges:incident.map(([a,b,s])=>[local.get(a),local.get(b),s]),ids}
+}
+function selectPath(path){return byPath.has(path)?byPath.get(path):path}
+async function display(target){
+ view=target;const stamp=++generation;
+ const leaf=target!==null&&typeof target==='object';
+ const graph=leaf?model.graphs[target.owner]:typeof target==='number'?model.graphs[target]:null;
+ const cover=target===coverView;
+ const home=cover||(!model.overview&&(target===''||target===0));
+ const layerIndex=layerTargets.indexOf(target);
+ if(layerIndex>=0)selectMappedLayer?.(layerIndex);
+ el('attentionMap').hidden=!(home||layerIndex>=0);el('modelParameters').hidden=!home;
+ el('cover').hidden=!cover;el('drawing').hidden=cover;el('heading').hidden=cover;
+ el('home').disabled=cover;el('overviewTitle').hidden=!cover;el('zoomTower').hidden=!cover;el('back').hidden=cover||!historyStack.length;
+ for(const button of el('towerNav').querySelectorAll('[data-open]'))button.setAttribute('aria-current',String(!!graph&&graph.path===button.dataset.open));
+ if(cover){el('paths').selectedIndex=-1;el('back').disabled=true;return}
+ const path=graph?graph.path:target;el('paths').value=path;el('back').disabled=!historyStack.length;
+ el('heading').textContent=(path||'整模')+' · '+(model.modules[path]||graph?.title||model.config.model_type||'配置');
+ if(graph?.source_derived)el('heading').textContent=graph.title+' · 源码推导';
+ const area=el('drawing');area.replaceChildren();
+ if(leaf)el('heading').textContent=graph.title+' / '+graph.nodes[target.id][0];
+ const semantics=model.semantics?.notes?.[path];
+ const description=graph?.note||semantics?.note;
+ if(description&&!leaf){
+   const note=document.createElement('p');note.textContent=description;area.append(note)
+ }
+ if(semantics?.detail&&!leaf){
+   const button=document.createElement('button');button.textContent='查看 KDA 源码推导图（无缓存）';
+   button.onclick=()=>go(selectPath(semantics.detail));area.append(button)
+ }
+ if(!graph){
+  const p=document.createElement('p');p.textContent=model.mode==='权重索引结构'?'权重索引路径 · [*] 合并层号或专家编号。':model.modules[path]?'已注册子模块 · 当前路径没有前向追踪记录。':'未获得模块图。展开下方配置可查看原始字段。';area.append(p);
+  const branches=children.get(path)||[];
+  if(branches.length){
+   const viz=await Viz.instance();if(stamp!==generation)return;
+   const dot=['digraph {graph [rankdir=LR,splines=ortho,nodesep=0.12];node [shape=box,style="rounded,filled",fontname="Arial",fillcolor="#ffe1ad"];edge [dir=none,color="#967b59"];','root [fillcolor="#f1ede7",label='+q(path.split('.').pop()||model.name)+'];'];
+   branches.forEach((child,i)=>{dot.push('c'+i+' [label='+q(child.split('.').pop()+' · '+model.modules[child])+'];root -> c'+i+';')});
+   const image=viz.renderSVGElement(dot.join('')+'}');area.append(image);
+   for(const group of image.querySelectorAll('.node')){
+    const id=group.querySelector('title').textContent;if(id==='root')continue;
+    const child=branches[+id.slice(1)];group.setAttribute('role','button');group.setAttribute('tabindex','0');group.onclick=()=>go(selectPath(child));
+    group.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();group.onclick()}}
+   }
+  }
+  return
+ }
+ const viz=await engine;if(stamp!==generation)return;
+ const shown=leaf?neighborhood(graph,target.id):graph;
+ const sourceId=i=>leaf?shown.ids[i]:i;
+ let svg;
+ if(viz && shown.nodes.length<45 && shown.edges.length<100){
+   try{svg=viz.renderSVGElement(flowDot(shown.nodes,shown.edges))}
+   catch{engine=Viz.instance().catch(()=>null)}
+ }
+ if(!svg)svg=railFlowSvg(shown.nodes,shown.edges);
+ area.append(svg);positionFlowLabels(svg);
+ svg.querySelectorAll('.node:not(.tensor-label)').forEach(n=>{
+   const id=sourceId(Number(n.querySelector('title').textContent.slice(1)));
+   if(leaf&&id===target.id)return;
+   n.setAttribute('role','button');n.setAttribute('tabindex','0');n.setAttribute('aria-label',graph.nodes[id][0]);
+   n.onclick=()=>go(destination(graph,id));
+   n.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go(destination(graph,id))}}
+ })
+}
+el('search').oninput=populate;el('search').onkeydown=e=>{if(e.key==='Enter'&&el('paths').selectedIndex>=0)go(selectPath(el('paths').value))};el('paths').onchange=e=>go(selectPath(e.target.value));el('back').onclick=()=>display(historyStack.pop());populate();display(model.overview?coverView:recordedCount?0:'');
+</script></html>

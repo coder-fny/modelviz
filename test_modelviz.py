@@ -1,0 +1,217 @@
+"""Offline regressions for reviewed adapters. Run with python -m unittest test_modelviz."""
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from modelviz_assets import glm5_next
+from modelviz_assets import deepseek_v41
+from modelviz_assets.deepseek_overview import overview
+from modelviz_assets.references import reference_status
+from modelviz_assets.parameters import parameter_panel
+
+
+class ParameterPanelTests(unittest.TestCase):
+    def test_branch_dimensions_and_routing(self):
+        config = glm_fixture()
+        config["text_config"]["n_shared_experts"] = 0
+        panel = parameter_panel(config)
+        self.assertIn('title="text_config.hidden_size"><dt>隐藏维度</dt><dd>12', panel)
+        self.assertIn('title="vision_config.hidden_size"><dt>隐藏维度</dt><dd>8', panel)
+        self.assertIn('共享专家数</dt><dd>0', panel)
+        self.assertIn('每 token 选用的路由专家</dt><dd>2', panel)
+
+    def test_aliases_and_missing_config(self):
+        panel = parameter_panel(dict(n_layer=12, n_embd=768, max_length=20, top_k=50))
+        self.assertIn('层数</dt><dd>12', panel)
+        self.assertIn('隐藏维度</dt><dd>768', panel)
+        self.assertNotIn('位置数', panel)
+        self.assertNotIn('专家', panel)
+        self.assertIn('&lt;custom&gt;', parameter_panel(dict(model_type='<custom>')))
+
+    def test_indexer_topk_is_separate_from_router_and_sampling(self):
+        config = dict(index_topk=512, candidate_topk_blocks=2048, num_experts_per_tok=8, top_k=50)
+        panel = parameter_panel(dict(text_config=config))
+        self.assertIn('title="text_config.index_topk"><dt>注意力索引器 Top-k</dt><dd>512', panel)
+        self.assertIn('索引器候选块 Top-k</dt><dd>2,048', panel)
+        self.assertIn('每 token 选用的路由专家</dt><dd>8', panel)
+        self.assertNotIn('索引器', parameter_panel(dict(top_k=50, topk_group=4, num_experts_per_tok=8)))
+        self.assertIn('title="indexer_config.top_k"', parameter_panel(dict(indexer_config={"top_k": 32})))
+
+    def test_qsa_topk_counts_complete_compressed_blocks(self):
+        config = dict(model_type="qwen4_exp_text", indexer_budget=2048, indexer_compress_ratio=4)
+        panel = parameter_panel(dict(text_config=config))
+        self.assertIn('索引器 Top-k（压缩块）</dt><dd>512', panel)
+        self.assertIn('索引器预算（token）</dt><dd>2,048', panel)
+        self.assertNotIn('压缩块', parameter_panel(dict(config, indexer_compress_ratio=0)))
+
+
+def glm_fixture():
+    text = dict(hidden_size=12, hc_mult=4, num_hidden_layers=2, vocab_size=100,
+                layer_types=["linear_attention", "deepseek_sparse_attention"],
+                mlp_layer_types=["dense", "sparse"], linear_attn_config=dict(num_heads=2, head_dim=4),
+                num_attention_heads=2, qk_head_dim=4, v_head_dim=4, q_lora_rank=4, kv_lora_rank=4,
+                num_experts_per_tok=2, n_routed_experts=4, moe_intermediate_size=8,
+                intermediate_size=16, n_shared_experts=1)
+    vision = dict(hidden_size=8, spatial_merge_size=2, in_channels=3, temporal_patch_size=2,
+                  patch_size=2, depth=1, out_hidden_size=12, num_heads=2)
+    return dict(model_type="glm5_next", text_config=text, vision_config=vision)
+
+
+class DiagramTests(unittest.TestCase):
+    def setUp(self):
+        self.config = glm_fixture()
+        _, self.graphs = glm5_next.build(self.config)
+        self.paths = {g["path"]: g for g in self.graphs}
+
+    def test_selected_layer_controls_panels(self):
+        layers = overview(self.config, self.graphs)["layers"]
+        self.assertEqual([[self.graphs[i]["path"] for i in layer["panels"]] for layer in layers],
+                         [["dense"], ["expert", "moe"]])
+
+    def test_reject_invented_module(self):
+        glm5_next.validate_decoder(self.graphs)
+        self.paths["layers.1"]["nodes"][1][0] = "hc_pre"
+        with self.assertRaisesRegex(ValueError, "模块名称"):
+            glm5_next.validate_decoder(self.graphs)
+
+    def test_reject_disconnected_calls(self):
+        graph = self.paths["layers.0"]
+        graph["edges"] = [e for e in graph["edges"] if e[:2] != (1, 8)]
+        with self.assertRaisesRegex(ValueError, "数据流"):
+            glm5_next.validate_decoder(self.graphs)
+
+    def test_reject_wrong_boundary_shape(self):
+        self.paths[""]["edges"][3] = (3, 4, "[B, S, 12]")
+        with self.assertRaisesRegex(ValueError, "入口 shape"):
+            overview(self.config, self.graphs)
+
+    def test_reject_broken_link(self):
+        self.paths["layers.0"]["nodes"][1][1] = len(self.graphs)
+        with self.assertRaisesRegex(ValueError, "子图引用"):
+            overview(self.config, self.graphs)
+
+    def test_hc_outputs_match_transformers(self):
+        import torch
+        from transformers.models.glm5_next.modeling_glm5_next import Glm5NextTextHyperConnection
+        cfg = SimpleNamespace(hidden_size=12, hc_mult=4, hc_eps=1e-6, hc_sinkhorn_iters=2,
+                              rms_norm_eps=1e-5)
+        with torch.device("meta"):
+            mod = Glm5NextTextHyperConnection(cfg)
+            outputs = mod(torch.empty(2, 3, 4, 12))
+        for path in ("hc.attention", "hc.ffn"):
+            edges = {(a, b): shape for a, b, shape in self.paths[path]["edges"]}
+            for edge, tensor in zip([(5, 7), (6, 7), (3, 4)], outputs, strict=True):
+                self.assertEqual(edges[edge].replace("B", "2").replace("S", "3"), str(list(tensor.shape)))
+
+    def test_kda_gate_and_convolution_labels_match_forward(self):
+        import torch
+        from transformers.models.glm5_next import modeling_glm5_next as impl
+        cfg = SimpleNamespace(hidden_size=12, linear_num_heads=2, linear_head_dim=4,
+                              linear_conv_kernel_dim=4, hidden_act="silu", rms_norm_eps=1e-5,
+                              linear_lower_bound=-5.0, layer_types=["linear_attention"])
+        layer = impl.Glm5NextTextLinearAttention(cfg, 0).eval()
+        observed = {}
+        def capture_gate(module, args):
+            observed["z"] = args[1].shape
+        hook = layer.o_norm.register_forward_pre_hook(capture_gate)
+        try:
+            with torch.no_grad(), patch.object(impl, "causal_conv1d_fn", wraps=impl.causal_conv1d_fn) as conv, patch.object(
+                    impl, "chunk_kimi_delta_attention", wraps=impl.chunk_kimi_delta_attention) as kda:
+                out = layer(torch.randn(2, 3, 12))
+        finally:
+            hook.remove()
+        graph = self.paths["layers.0.attention"]
+        labels = {(a,b): s.replace("B", "2").replace("S", "3") for a,b,s in graph["edges"]}
+        self.assertEqual(labels[1,2], str(list(conv.call_args.args[0].shape)))
+        for key, edge, symbol in [("g",(3,5),"g"), ("beta",(4,5),"β")]:
+            self.assertEqual(labels[edge], symbol + " " + str(list(kda.call_args.kwargs[key].shape)))
+        self.assertEqual(labels[6,7], "z " + str(list(observed["z"])))
+        self.assertEqual(labels[9,10], str(list(out.shape)))
+
+    def test_same_family_with_unreviewed_config(self):
+        self.assertFalse(reference_status(self.config, Path("config.json"), ".", {})[0])
+
+    def test_changed_implementation_with_same_config(self):
+        import hashlib
+        import json
+        digest = hashlib.sha256(json.dumps(self.config, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        with TemporaryDirectory() as temp:
+            impl = Path(temp) / "model.py"
+            impl.write_text("changed", "utf8")
+            with patch("modelviz_assets.references.GLM_CONFIG", digest), patch(
+                    "modelviz_assets.references.implementation", return_value=impl):
+                self.assertFalse(reference_status(self.config, impl, ".", {})[0])
+
+
+class DeepSeekHCTests(unittest.TestCase):
+    def test_decoder_links_and_coefficient_sources(self):
+        text = dict(num_hidden_layers=2, hidden_size=12, hc_mult=3, vocab_size=100,
+                    compress_ratios=[0, 0], num_attention_heads=2, head_dim=4, q_lora_rank=4,
+                    o_groups=2, o_lora_rank=4, num_experts_per_tok=2, moe_intermediate_size=8,
+                    n_routed_experts=4, num_hash_layers=0, dspark_target_layer_ids=[1],
+                    engram_max_ngram_size=2, engram_n_heads=2, engram_head_dim=4, dspark_block_size=3)
+        for config in (dict(text, model_type="deepseek_v4"),
+                       dict(model_type="deepseek_v41", text_config=text,
+                            vision_config=dict(hidden_size=8, patch_size=2, downsample_ratio=2))):
+            _, graphs = deepseek_v41.build(config)
+            tower = overview(config, graphs)
+            by_path = {g["path"]: g for g in graphs}
+            for layer in tower["layers"]:
+                block = graphs[layer["graph"]]
+                for i, name in ((1,"hc.pre_norm"), (3,"hc.post"), (4,"hc.pre_norm"), (6,"hc.post")):
+                    self.assertEqual(graphs[block["nodes"][i][1]]["path"], name)
+                for a,b,s in block["edges"]:
+                    if s.startswith(("post ", "comb ")):
+                        path = graphs[block["nodes"][a][1]]["path"]
+                        self.assertEqual(path, "hc.pre_norm" if config["model_type"]=="deepseek_v4" else "hc.mixes")
+                        self.assertIn(b, (3, 6))
+            self.assertIn((4,5,"[B, S, 3, 3]"), by_path["hc.post"]["edges"])
+            self.assertIn((4,5,"[B, S, 15]"), by_path["hc.mixes"]["edges"])
+            if config["model_type"]=="deepseek_v41":
+                self.assertIn((8,4,"attn_pre [B, S, 3]"), block["edges"])
+                self.assertIn((9,7,"pre_mix [B, S, 3]"), block["edges"])
+
+
+class ModuleSemanticsTests(unittest.TestCase):
+    def test_two_families_and_unmatched_implementations(self):
+        import torch.nn as nn
+        from transformers.models.llama.modeling_llama import LlamaConfig, LlamaMLP
+        from transformers.models.qwen3.modeling_qwen3 import Qwen3Config, Qwen3MLP
+        from transformers.models.qwen3_next.modeling_qwen3_next import Qwen3NextRMSNorm
+        from modelviz_assets.semantics import module_semantics
+
+        model = nn.Module()
+        model.first = LlamaMLP(LlamaConfig(hidden_size=8, intermediate_size=16, num_attention_heads=2, num_key_value_heads=2))
+        model.second = Qwen3MLP(Qwen3Config(hidden_size=8, intermediate_size=32, num_attention_heads=2, num_key_value_heads=2))
+        model.different_norm = Qwen3NextRMSNorm(8)
+        model.fake = type("Qwen3MLP", (nn.Identity,), {})()
+        notes = module_semantics(model, [])["notes"]
+        self.assertEqual(notes["first"], notes["second"])
+        self.assertNotIn("different_norm", notes)
+        self.assertNotIn("fake", notes)
+        self.assertIn("32", notes["second.up_proj"]["note"])
+
+    def test_kimi_linear_and_glm_share_kda_with_actual_gate_variant(self):
+        from transformers.models.kimi_linear.modeling_kimi_linear import KimiLinearDeltaAttention
+        from transformers.models.glm5_next.modeling_glm5_next import Glm5NextTextLinearAttention
+        from modelviz_assets.semantics import module_semantics
+
+        cfg = SimpleNamespace(hidden_size=12, linear_num_heads=2, linear_head_dim=4,
+                              linear_conv_kernel_dim=3, hidden_act="silu", rms_norm_eps=1e-5,
+                              linear_lower_bound=-5.0, layer_types=["linear_attention"])
+        for cls, formula in [(KimiLinearDeltaAttention, "softplus"), (Glm5NextTextLinearAttention, "sigmoid(u)")]:
+            trace = [{"path": "", "nodes": [], "edges": []}]
+            result = module_semantics(cls(cfg, 0), trace)
+            details = result["graphs"]
+            self.assertEqual(result["notes"][""]["detail"], details[0]["path"])
+            self.assertIn("[B, 24, S]", [s for _, _, s in details[0]["edges"]])
+            forget = next(g for g in details if g["path"].endswith("::kda.forget"))
+            self.assertTrue(any(formula in text for text, _ in forget["nodes"]))
+            self.assertTrue(all(child is None or 1 <= child <= len(details)
+                                for g in details for _, child in g["nodes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
