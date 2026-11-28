@@ -4,11 +4,11 @@
 
 ## 效果预览
 
-**[下载 DeepSeek-V4.1-Flash 交互示例](https://github.com/coder-fny/modelviz/raw/refs/heads/main/examples/deepseek-v4.1-flash.html)**。用浏览器打开下载的 HTML 即可切换层号，点击 `hc_post` 文字或旁边的 `+` 可展开内部运算。
+**[在线体验 DeepSeek-V4.1-Flash →](https://coder-fny.github.io/modelviz-demo/)**　·　[下载离线 HTML](https://github.com/coder-fny/modelviz/raw/refs/heads/main/examples/deepseek-v4.1-flash.html)
 
-下图为层号 14 的静态预览。点击图片可查看 `hc_post` 详情图。
+点击下图进入交互报告，选择层号可切换主图。点击 `hc_post` 文字或旁边的 `+` 可展开内部运算，查看每条连线上的张量形状。
 
-[![DeepSeek-V4.1-Flash 层号 14 的架构总览，点击查看 hc_post 内部运算](docs/images/deepseek-layer-overview.png)](docs/images/deepseek-hc-post.png)
+[![DeepSeek-V4.1-Flash 层号 14 的架构总览，点击进入在线体验](docs/images/deepseek-layer-overview.png)](https://coder-fny.github.io/modelviz-demo/)
 
 <details>
 <summary>查看点击 hc_post 后的模块详情</summary>
