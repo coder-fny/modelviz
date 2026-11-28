@@ -1,22 +1,24 @@
 # ModelViz
 
-在 Windows 上双击 ModelViz.cmd，粘贴 Hugging Face 仓库 ID、模型页、权重文件链接或本地配置目录，回车后浏览器会打开生成的 HTML。默认报告存放在 reports 目录，同名模型再次生成时会更新对应报告。
+首次安装见首页的 [Windows 步骤](README.md#在-windows-上运行)或 [macOS 步骤](README.md#在-macos-上运行)。安装后，Windows 用户可双击 `ModelViz.cmd`，macOS 用户可在项目目录的终端运行 `./.venv/bin/python modelviz.py`。粘贴 Hugging Face 仓库 ID、模型链接或本地配置目录，按回车即可生成并打开 HTML。默认报告存放在 `reports/`，同名模型再次生成时会更新对应报告。
 
 ## 启动时更新 Transformers
 
 启动 ModelViz、批量扫描或逐仓审计时，工具会联网查询 PyPI 最新的稳定发行版，在当前 Python 环境中自动升级 Transformers 及其所需依赖。无法确认版本或升级失败时会显示原因并退出。Windows 启动器使用项目的 .venv。批量任务的子进程共用本次检查结果，下一次独立启动时重新检查。已生成的 HTML 可以继续离线打开。
 
-## 命令行
+## Windows 命令行
 
 ```powershell
 .\.venv\Scripts\python modelviz.py https://huggingface.co/Qwen/Qwen3-0.6B --seq 128 --open
 .\.venv\Scripts\python modelviz.py moonshotai/Kimi-K3 -o kimi.html
 ```
 
-在其他机器上，使用 Python 3.12 建立 .venv，再运行：
+## macOS 终端
 
-```powershell
-.\.venv\Scripts\python -m pip install -r requirements-modelviz.txt
+```bash
+./.venv/bin/python modelviz.py https://huggingface.co/Qwen/Qwen3-0.6B --seq 128 --open
+./.venv/bin/python modelviz.py moonshotai/Kimi-K3 -o kimi.html
+open kimi.html
 ```
 
 工具运行需要 modelviz.py、modelviz_assets 目录和 Kimi-K3-interactive.html。生成的每份 HTML 均可单独复制并离线打开。
@@ -42,6 +44,8 @@ GLM、MiniMax 和 DeepSeek 专用图的总览与下钻读取同一份节点和�
 .\.venv\Scripts\python -m unittest -v test_modelviz
 ```
 
+在 macOS 终端运行 `./.venv/bin/python -m unittest -v test_modelviz`。
+
 ## 批量兼容性
 
-运行 `.\.venv\Scripts\python modelviz_scan.py` 从两个公开下载榜各读取 200 个仓库，合并后按 model_type 选择代表模型生成报告。扫描完成后，在本地打开 `reports/scan/index.html` 查看每个家族的测试结果。
+Windows 运行 `.\.venv\Scripts\python modelviz_scan.py`，macOS 运行 `./.venv/bin/python modelviz_scan.py`。工具从两个公开下载榜各读取 200 个仓库，合并后按 model_type 选择代表模型生成报告。扫描完成后，在本地打开 `reports/scan/index.html` 查看每个家族的测试结果。

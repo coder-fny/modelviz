@@ -40,6 +40,20 @@ py -3.12 -m venv .venv
 
 以后可以双击 `ModelViz.cmd` 输入模型链接。启动器会检查并更新本地 Transformers，HTML 输出在 `reports/`。
 
+## 在 macOS 上运行
+
+**在 Apple Silicon（M 系列）Mac 上生成报告**：安装 Python 3.12，在终端进入项目目录，然后运行下面的命令。使用 Homebrew 的用户可用 `brew install python@3.12` 安装 Python。[Homebrew 安装说明](https://formulae.brew.sh/formula/python@3.12)
+
+```bash
+python3.12 -m venv .venv
+./.venv/bin/python -m pip install -r requirements-modelviz.txt
+./.venv/bin/python modelviz.py deepseek-ai/DeepSeek-V4.1-Flash --open
+```
+
+`--open` 会用默认浏览器打开生成的报告。下次使用时，在项目目录运行 `./.venv/bin/python modelviz.py`，按提示粘贴新模型的链接即可。
+
+**在任意 Mac 上看图**：直接打开[在线模型列表](https://coder-fny.github.io/modelviz-demo/)，或在 Finder 中双击已下载的 HTML。Intel Mac 也可以用这两种方式浏览；PyPI 上当前没有满足本项目版本要求的 Intel Mac 版 Python 3.12 PyTorch 安装包。
+
 ## 读图与模型支持
 
 DeepSeek、GLM、MiniMax 和 Kimi 的已适配配置使用专用结构图。通用模式尝试在 meta 设备上追踪样例前向；无法完成时，报告会注明可用的信息来源，并显示模块树、权重索引或配置。各模型可展开的深度取决于可验证的结构信息。
