@@ -7,6 +7,11 @@ CORE = (
     ("隐藏维度", "hidden_size d_model n_embd n_embed dim vt_hidden_size audio_embed_dim"),
     ("注意力头数", "num_attention_heads n_head n_heads num_heads vt_num_attention_heads"),
     ("KV 头数", "num_key_value_heads n_head_kv"),
+    ("Query 低秩维度", "q_lora_rank"),
+    ("KV 低秩维度", "kv_lora_rank"),
+    ("每头 Value 维度", "v_head_dim"),
+    ("旋转位置编码维度", "rotary_dim"),
+    ("残差聚合分块层数", "attn_res_block_size"),
     ("FFN 中间维度", "intermediate_size d_ff ffn_dim hidden_dim n_inner vt_intermediate_size"),
     ("词表大小", "vocab_size"),
     ("位置数（配置）", "max_position_embeddings n_positions max_seq_len"),
@@ -21,12 +26,15 @@ CORE = (
     ("解码器注意力头数", "decoder_attention_heads"),
     ("编码器 FFN 维度", "encoder_ffn_dim"),
     ("解码器 FFN 维度", "decoder_ffn_dim"),
-    ("路由专家数", "n_routed_experts num_experts num_local_experts"),
+    ("路由专家数", "n_routed_experts num_experts num_local_experts moe_num_experts"),
     ("每 token 选用的路由专家", "num_experts_per_tok num_experts_per_token moe_top_k"),
     ("共享专家数", "n_shared_experts num_shared_experts"),
+    ("路由专家输入维度", "routed_expert_hidden_size"),
+    ("起始稠密 FFN 层数", "first_k_dense_replace"),
     ("专家 FFN 中间维度", "moe_intermediate_size"),
     ("图像尺寸（像素）", "image_size"),
     ("Patch 大小", "patch_size"),
+    ("DeepStack 视觉特征层（从 0 开始）", "deepstack_visual_indexes"),
     ("投影维度", "projection_dim"),
     ("检测查询数", "num_queries"),
     ("各阶段层数", "depths"),
@@ -55,14 +63,20 @@ def rows(config, prefix=""):
     for label, aliases in (*layers, *CORE):
         for key in aliases.split():
             value = config_value(config, key)
-            if type(value) is int and (value > 0 or (value == 0 and label == "共享专家数")):
+            if type(value) is int and (value > 0 or (value == 0 and key in ("n_shared_experts", "num_shared_experts", "first_k_dense_replace"))):
                 formatted = f"{value:,}"
-            elif isinstance(value, list) and 0 < len(value) <= 16 and all(type(v) is int and v > 0 for v in value):
+            elif isinstance(value, list) and 0 < len(value) <= 16 and all(type(v) is int and v >= (0 if key == "deepstack_visual_indexes" else 1) for v in value):
                 formatted = " / ".join(f"{v:,}" for v in value)
             else:
                 continue
             items.append((label, formatted, prefix + key))
             break
+    if config.get("model_type") == "step3p5" and config_value(config, "attention_other_setting.attention_type") == "sliding_attention":
+        for label, key in (("滑窗注意力头数", "attention_other_setting.num_attention_heads"),
+                           ("滑窗 KV 头数", "attention_other_setting.num_attention_groups")):
+            value = config_value(config, key)
+            if type(value) is int and value > 0:
+                items.append((label, f"{value:,}", prefix + key))
     if config.get("model_type") in ("qwen4_exp", "qwen4_exp_text"):
         # QSA applies top-k to complete compressed blocks, with a token-denominated budget.
         budget, ratio = config.get("indexer_budget"), config.get("indexer_compress_ratio")

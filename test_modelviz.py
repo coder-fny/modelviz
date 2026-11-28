@@ -1,5 +1,7 @@
 """Offline regressions for reviewed adapters. Run with python -m unittest test_modelviz."""
 import unittest
+import shutil
+import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -10,6 +12,27 @@ from modelviz_assets import deepseek_v41
 from modelviz_assets.deepseek_overview import overview
 from modelviz_assets.references import reference_status
 from modelviz_assets.parameters import parameter_panel
+
+
+class LayerMapTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to run the viewer's JavaScript")
+    def test_layer_map_uses_decoder_schedule_and_instantiated_attention(self):
+        source = (Path(__file__).parent / "modelviz_assets/attention_map.js").read_text("utf8")
+        checks = """
+const assert=require('node:assert/strict');
+const step={model_type:'step3p5',num_hidden_layers:2,num_nextn_predict_layers:1,num_attention_heads:64,
+    layer_types:['full_attention','sliding_attention','sliding_attention'],
+    attention_other_setting:{attention_type:'sliding_attention',num_attention_heads:96}};
+assert.deepEqual(reportAttention({config:step}), ['全注意力 · 64 头','滑窗注意力 · 96 头']);
+const v4={model_type:'deepseek_v4',num_hidden_layers:2,compress_ratios:[128,4,0]};
+assert.deepEqual(reportAttention({config:v4,overview:{}}), ['滑窗 + HCA（128:1）','滑窗 + CSA（4:1）']);
+const config={model_type:'deepseek_v32',num_hidden_layers:1};
+const modules={'model.layers.0':'DeepseekV32DecoderLayer','model.layers.0.self_attn':'DeepseekV32Attention'};
+assert.deepEqual(reportAttention({config,modules}),[]);
+modules['model.layers.0.self_attn.indexer']='DeepseekV32Indexer';
+assert.deepEqual(reportAttention({config,modules}),['MLA + DSA 稀疏索引']);
+"""
+        subprocess.run([shutil.which("node"), "-"], input=(source + checks).encode("utf8"), check=True)
 
 
 class ParameterPanelTests(unittest.TestCase):
@@ -45,6 +68,13 @@ class ParameterPanelTests(unittest.TestCase):
         self.assertIn('索引器 Top-k（压缩块）</dt><dd>512', panel)
         self.assertIn('索引器预算（token）</dt><dd>2,048', panel)
         self.assertNotIn('压缩块', parameter_panel(dict(config, indexer_compress_ratio=0)))
+
+    def test_latent_dimensions_and_zero_based_vision_features(self):
+        panel = parameter_panel(dict(text_config=dict(kv_lora_rank=512, routed_expert_hidden_size=3584),
+                                     vision_config=dict(deepstack_visual_indexes=[0, 8, 16])))
+        for key, value in (("KV 低秩维度", "512"), ("路由专家输入维度", "3,584"),
+                           ("DeepStack 视觉特征层（从 0 开始）", "0 / 8 / 16")):
+            self.assertIn(f"{key}</dt><dd>{value}", panel)
 
 
 def glm_fixture():
@@ -146,6 +176,25 @@ class DiagramTests(unittest.TestCase):
 
 
 class DeepSeekHCTests(unittest.TestCase):
+    def test_compression_and_indexer_are_layer_specific(self):
+        config = dict(model_type="deepseek_v4", num_hidden_layers=3, hidden_size=12, hc_mult=4,
+                      vocab_size=100, compress_ratios=[128, 4, 0, 128], num_attention_heads=2,
+                      head_dim=8, q_lora_rank=4, o_groups=2, o_lora_rank=4, num_experts_per_tok=2,
+                      moe_intermediate_size=8, n_routed_experts=4, num_hash_layers=0,
+                      index_n_heads=4, index_head_dim=2, index_topk=9)
+        _, graphs = deepseek_v41.build(config)
+        by_path = {g["path"]: g for g in graphs}
+        def children(path):
+            return {graphs[i]["path"] for _, i in by_path[path]["nodes"] if i is not None}
+        self.assertEqual(children("layers.0.attention"), {"compressor.128"})
+        self.assertEqual(children("layers.1.attention"), {"compressor.4", "csa.indexer"})
+        self.assertEqual(children("layers.2.attention"), set())
+        self.assertEqual(children("csa.indexer"), {"csa.index_keys"})
+        self.assertIn((3, 5, "[B, C, 8, 2]"), by_path["csa.index_keys"]["edges"])
+        self.assertIn((3, 5, "[B, C, 8, 8]"), by_path["compressor.4"]["edges"])
+        self.assertIn("min(C, 9)", by_path["csa.indexer"]["note"])
+        self.assertEqual(len(overview(config, graphs)["layers"]), 3)
+
     def test_decoder_links_and_coefficient_sources(self):
         text = dict(num_hidden_layers=2, hidden_size=12, hc_mult=3, vocab_size=100,
                     compress_ratios=[0, 0], num_attention_heads=2, head_dim=4, q_lora_rank=4,
@@ -175,6 +224,17 @@ class DeepSeekHCTests(unittest.TestCase):
 
 
 class ModuleSemanticsTests(unittest.TestCase):
+    def test_minimax_m25_attention_preserves_head_counts(self):
+        from modelviz_assets.minimax_m2 import build
+        _, graphs = build(dict(hidden_size=3072, intermediate_size=1536, num_attention_heads=48,
+                               num_key_value_heads=8, head_dim=128, rotary_dim=64, num_local_experts=256,
+                               num_experts_per_tok=8, num_hidden_layers=1, vocab_size=128))
+        att = next(g for g in graphs if g["path"] == "layers.0.attention")
+        self.assertIn("Q RMSNorm → 分头 → 部分 RoPE（64/128 维）", att["nodes"][2][0])
+        gqa = graphs[att["nodes"][6][1]]
+        self.assertIn((1, 3, "[B, 8, S, 128]"), gqa["edges"])
+        self.assertIn((8, 9, "[B, S, 48, 128]"), gqa["edges"])
+
     def test_minimax_m3_overview_keeps_trace_and_separates_layer_types(self):
         from modelviz_assets.minimax_m3 import build
         text = dict(hidden_size=16, num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2,

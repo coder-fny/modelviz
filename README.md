@@ -11,7 +11,7 @@
 | Kimi | [Kimi-K3](https://coder-fny.github.io/modelviz-demo/models/kimi-k3.html) |
 | GLM | [GLM-5.3](https://coder-fny.github.io/modelviz-demo/models/glm-5-3.html) · [GLM-5.3-Flash](https://coder-fny.github.io/modelviz-demo/models/glm-5-3-flash.html) |
 | DeepSeek | [DeepSeek-V4.1-Flash](https://coder-fny.github.io/modelviz-demo/models/deepseek-v4-1-flash.html) · [DeepSeek-V4-Pro](https://coder-fny.github.io/modelviz-demo/models/deepseek-v4-pro.html) |
-| MiniMax | [MiniMax-M3](https://coder-fny.github.io/modelviz-demo/models/minimax-m3.html) |
+| MiniMax | [MiniMax-M3](https://coder-fny.github.io/modelviz-demo/models/minimax-m3.html) · [MiniMax-M2.5](https://coder-fny.github.io/modelviz-demo/models/minimax-m2-5.html) |
 
 点击下图进入交互报告，选择层号可切换主图。点击 `hc_post` 文字或旁边的 `+` 可展开内部运算，查看每条连线上的张量形状。
 
@@ -58,4 +58,4 @@ python3.12 -m venv .venv
 
 DeepSeek、GLM、MiniMax 和 Kimi 的已适配配置使用专用结构图。通用模式尝试在 meta 设备上追踪样例前向；无法完成时，报告会注明可用的信息来源，并显示模块树、权重索引或配置。各模型可展开的深度取决于可验证的结构信息。
 
-更多命令、模型适配和批量扫描说明见 [使用指南](ModelViz.md)。Kimi K3 总览沿用了 llmviz 生成的 SVG，图形与渲染组件的来源见 [第三方说明](THIRD_PARTY_NOTICES.md)。
+模型适配、架构图校对依据和批量扫描命令见[使用指南](ModelViz.md)。图形与渲染组件的来源见[第三方说明](THIRD_PARTY_NOTICES.md)。

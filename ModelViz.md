@@ -46,6 +46,17 @@ GLM、MiniMax 和 DeepSeek 专用图的总览与下钻读取同一份节点和�
 
 在 macOS 终端运行 `./.venv/bin/python -m unittest -v test_modelviz`。
 
+## 架构图校对依据
+
+按检查点版本对照 [InfraTech 的模型架构图集（固定版本）](https://github.com/CalvinXKY/InfraTech/tree/48e358a4b5119c24cf472adc64d0b4f86f894e99/models)。图集用于定位需要核实的模块；报告中的计算顺序、分支和张量维度取自对应配置与实现。
+
+| 检查点 | 在报告中查看 | 实现依据 |
+| --- | --- | --- |
+| Kimi K3 | 选择第 1、4、13 层，可分别查看首层稠密 FFN、Gated MLA、残差分块边界。展开 MoE 可沿降维、专家分发、路由加权和升维路径读取 shape。 | [Kimi 源码](https://huggingface.co/moonshotai/Kimi-K3/blob/c7945ea0e737dcaddd22c68ddb7639b1407c081c/modeling_kimi_linear.py) |
+| DeepSeek V4 Pro | 层号 0 使用 HCA，层号 2 使用 CSA。两者都读取滑动窗口，CSA 额外使用独立的索引键压缩器与学习式 Top-k。 | [DeepSeek 推理实现](https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro/blob/b5968e9190ef611bbf34a7229255be88a0e937c1/inference/model.py) |
+| MiniMax M2.5 | 展开注意力，可看到 Q/K 归一化在分头之前，RoPE 作用于每头的 64/128 维。展开 GQA 可查看 48 个查询头与 8 个 KV 头的计算。 | [MiniMax 源码](https://huggingface.co/MiniMaxAI/MiniMax-M2.5/blob/36f171c15db66576b4b40a4011eb77fe9ac770c2/modeling_minimax_m2.py) |
+| Step 3.5 Flash | 从配置读取 45 个主干层的分布，以及全注意力的 64 个查询头和滑窗的 96 个查询头。配置末尾另列 3 个 MTP 层。 | [StepFun 配置](https://huggingface.co/stepfun-ai/Step-3.5-Flash/blob/main/config.json) |
+
 ## 批量兼容性
 
 Windows 运行 `.\.venv\Scripts\python modelviz_scan.py`，macOS 运行 `./.venv/bin/python modelviz_scan.py`。工具从两个公开下载榜各读取 200 个仓库，合并后按 model_type 选择代表模型生成报告。扫描完成后，在本地打开 `reports/scan/index.html` 查看每个家族的测试结果。

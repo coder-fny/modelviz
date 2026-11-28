@@ -33,10 +33,18 @@ def build(c):
         path=f"layers.{i}"
         graph(path,f"解码层 {i}",["输入","RMSNorm",("分组查询注意力",path+".attention"),"残差相加","RMSNorm",("MoE","moe"),"残差相加","输出"],
               [(a,b,hidden) for a,b in [(0,1),(1,2),(2,3),(0,3),(3,4),(4,5),(5,6),(3,6),(6,7)]])
-        graph(path+".attention",f"层 {i} · GQA",["输入","Q 投影","层级 Q RMSNorm → 分头 → RoPE","K 投影","层级 K RMSNorm → 分头 → RoPE","V 投影与分头","因果分组查询注意力","合并 heads → o_proj","输出"],
+        rotary=f"部分 RoPE（{c['rotary_dim']}/{d} 维）"
+        graph(path+".attention",f"层 {i} · 全注意力（GQA）",["输入","Q 投影","Q RMSNorm → 分头 → "+rotary,"K 投影","K RMSNorm → 分头 → "+rotary,"V 投影与分头",("因果分组查询注意力","gqa"),"合并 heads → o_proj","输出"],
               [(0,1,hidden),(1,2,f"[B, S, {heads*d}]"),(2,6,f"[B, {heads}, S, {d}]"),
                (0,3,hidden),(3,4,f"[B, S, {kv*d}]"),(4,6,f"[B, {kv}, S, {d}]"),
                (0,5,hidden),(5,6,f"[B, {kv}, S, {d}]"),(6,7,f"[B, S, {heads}, {d}]"),(7,8,hidden)])
+    qshape=f"[B, {heads}, S, {d}]"
+    kvshape=f"[B, {kv}, S, {d}]"
+    att_scores=f"[B, {heads}, S, S]"
+    graph("gqa","全注意力 · GQA（无缓存 eager 前向）",["Query","Key","Value","按组扩展 K","按组扩展 V",
+          "QK 转置点积并缩放","加因果掩码 → softmax","加权汇总 V","转置回序列优先","输出"],
+          [(0,5,qshape),(1,3,kvshape),(2,4,kvshape),(3,5,qshape),(5,6,att_scores),
+           (6,7,att_scores),(4,7,qshape),(7,8,qshape),(8,9,f"[B, S, {heads}, {d}]")])
     graph("router","Router",["展平输入","gate 线性层","Sigmoid（FP32）","加专家选择偏置",f"Top {k}","从原始分数 gather","归一化","索引与权重"],
           [(0,1,token),(1,2,scores),(2,3,scores),(3,4,scores),(4,5,choice),(2,5,scores),(5,6,choice),(4,7,choice),(6,7,choice)])
     graph("moe","混合专家",["隐藏状态","展平",("Router","router"),"按索引分发",(f"单个专家 × {count}","expert"),"乘路由权重","index_add 汇总","恢复批次与序列"],

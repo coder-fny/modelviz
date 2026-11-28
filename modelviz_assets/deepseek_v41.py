@@ -1,6 +1,6 @@
-"""DeepSeek-V4.1-Flash logical tensor flows, from the official inference implementation.
+"""DeepSeek V4 and V4.1 logical tensor flows, from the official inference implementations.
 
-Reference revision 314113f8a7dadb388215396ba5fbee2c610a04d6, inference/{model,vision}.py.
+Reference revisions and file hashes are recorded in references.py.
 Dimensions describe unsharded inference. P/M are per-image patch/merged counts,
 N is a routed expert's token count. Cache and selection lengths remain symbolic.
 """
@@ -63,13 +63,18 @@ def build(config):
         graph(path,f"解码层 {i}",nodes,edges)
         nodes = ["输入","wq_a → RMSNorm","wq_b → 分头 + RoPE","窗口 KV + 索引",
                  "Sparse attention","逆旋转 → 分组输出投影","wo_b","输出"]
+        if v4:
+            nodes[2] = "wq_b → 逐头 RMS 归一化 → 部分 RoPE"
+            nodes[3] = "共享 KV 投影 → RMSNorm → 部分 RoPE → 非旋转维 FP8"
+            nodes[4] = "按索引取 KV · 含注意力 sink"
         heads, dim = t["num_attention_heads"], t["head_dim"]
         edges = [(0,1,hidden),(1,2,bs(t["q_lora_rank"])),(2,4,bs(heads,dim)),(0,3,hidden),
                  (3,4,shape("B","W",dim)+" + "+bs("Kwin")),(4,5,bs(heads,dim)),
                  (5,6,bs(t["o_groups"]*t["o_lora_rank"])),(6,7,hidden)]
         if ratio:
             if v4:
-                nodes += [f"本层压缩 KV · 比率 {ratio}", "Indexer · Top-k" if ratio == 4 else "因果压缩索引"]
+                nodes += [(f"压缩 KV · {ratio}:1", f"compressor.{ratio}"),
+                          ("CSA · 学习式 Indexer","csa.indexer") if ratio == 4 else "HCA · 枚举因果可见压缩位置"]
                 edges.append((0,8,hidden))
                 if ratio == 4:
                     edges.extend([(0,9,hidden),(1,9,bs(t["q_lora_rank"]))])
@@ -83,7 +88,41 @@ def build(config):
                 if make_idx:
                     edges.extend([(0,9,hidden),(1,9,bs(t["q_lora_rank"]))])
             edges.extend([(8,4,shape("B","C",dim)),(9,4,bs("Kcmp"))])
+        if v4:
+            # Show the prefill path. Each query can see at most a window of the S keys.
+            edges[4] = (3,4,bs(dim))
+            nodes.append("按查询位置生成因果滑窗索引")
+            edges.append((len(nodes)-1,4,bs("Kwin")))
         graph(attention,f"层 {i} · 稀疏注意力",nodes,edges)
+        if v4:
+            graphs[attention]["note"] = "展示 prefill。S 为当前序列长度，Kwin 为窗口索引数，C 为完整压缩组数。"
+    if v4:
+        def compressor(path, ratio, width, index_keys=False):
+            overlap = ratio == 4
+            projected = (2 if overlap else 1) * width
+            grouped = shape("B","C",(2 if overlap else 1)*ratio,width)
+            graph(path,f"{ratio}:1 压缩器"+(" · 索引键" if index_keys else " · 注意力 KV"),
+                  ["隐藏状态","wkv 投影","wgate 投影 + 学习的位置偏置",
+                   "组合相邻两组 KV" if overlap else "按组排列 KV",
+                   "组内沿位置轴 softmax","按权重求和 → RMSNorm","部分 RoPE",
+                   "旋转与 FP4 模拟量化 → 索引键缓存" if index_keys else "非旋转维 FP8 模拟量化 → 压缩 KV 缓存"],
+                  [(0,1,hidden),(0,2,hidden),(1,3,bs(projected)),(2,4,bs(projected)),
+                   (3,5,grouped),(4,5,grouped),(5,6,shape("B","C",width)),(6,7,shape("B","C",width))])
+            graphs[path]["note"] = f"展示 prefill 的逻辑维度，C 为完整的 {ratio} token 组数。" + (
+                "两组各取一半通道，形成重叠窗口；首组的缺失部分被屏蔽。" if overlap else "")
+        decoder_ratios = set(t["compress_ratios"][:layers])
+        for ratio in sorted(decoder_ratios - {0}):
+            compressor(f"compressor.{ratio}", ratio, t["head_dim"])
+        if 4 in decoder_ratios:
+            ih, dim = t["index_n_heads"], t["index_head_dim"]
+            compressor("csa.index_keys",4,dim,True)
+            graph("csa.indexer","CSA · 压缩位置索引器",
+                  ["隐藏状态","已归一化的低秩 Query","wq_b → 部分 RoPE → 旋转与 FP4 模拟量化",
+                   ("独立的索引键压缩器","csa.index_keys"),"Query 与索引键点积","weights_proj → 缩放",
+                   "ReLU → 乘头权重 → 跨头求和","按因果可见性选 Top-k","压缩位置索引"],
+                  [(1,2,bs(t["q_lora_rank"])),(0,3,hidden),(2,4,bs(ih,dim)),(3,4,shape("B","C",dim)),
+                   (0,5,hidden),(4,6,bs(ih,"C")),(5,6,bs(ih)),(6,7,bs("C")),(7,8,bs("Kcmp"))])
+            graphs["csa.indexer"]["note"] = f"C 为已压缩的位置数；Kcmp = min(C, {t['index_topk']})。不可见的位置以 -1 标记。"
     n = "B×S"
     top = t["num_experts_per_tok"]
     expert = shape("N",h)
