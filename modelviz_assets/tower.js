@@ -87,7 +87,7 @@ function renderTower(cover, tower, layerIndex, kinds) {
   const pitch=54, top=99, axis=209, rail=411, amber='#ffdfa6', gray='#e9f0eb';
   rows.forEach((r,i)=>{r.y=top+(rows.length-1-i)*pitch});
   const layerRows=rows.filter(r=>r.g===block), bottom=rows[0].y+40;
-  const blockTop=layerRows.at(-1).y-23, blockBottom=layerRows[0].y+24;
+  const blockTop=layerRows.at(-1).y-37, blockBottom=layerRows[0].y+24;
   svg.setAttribute('viewBox','0 0 1010 '+(Math.max(bottom,825)+39));
   cover.replaceChildren(svg);
   text(axis,38,title,34,{fill:'#21624f','font-weight':750});
@@ -97,8 +97,8 @@ function renderTower(cover, tower, layerIndex, kinds) {
   frame(49,blockTop,385,blockBottom-blockTop,amber,'#354f44');
   const badge=add('g',{});
   interactive(badge,block.title+' · 展开解码层',()=>go(selected.graph));
-  add('rect',{x:56,y:blockTop+6,width:60,height:23,rx:6,fill:'#ffe4b9',stroke:'#ab742c'},badge);
-  text(86,blockTop+22,'层 '+layerIndex,15,{'font-weight':700},badge);
+  add('rect',{x:56,y:blockTop+2,width:60,height:21,rx:6,fill:'#ffe4b9',stroke:'#ab742c'},badge);
+  text(86,blockTop+18,'层 '+layerIndex,15,{'font-weight':700},badge);
   let ffY;
   for(const [i,r] of rows.entries()){
     const inside=r.g===block, pair=r.g.nodes[r.id], child=model.graphs[pair[1]];

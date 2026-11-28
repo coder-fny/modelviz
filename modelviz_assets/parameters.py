@@ -15,6 +15,8 @@ CORE = (
     ("注意力索引器 Top-k", "index_topk indexer_topk index_top_k indexer_top_k indexer_config.top_k indexer_config.topk"),
     ("索引器候选块 Top-k", "candidate_topk_blocks"),
     ("稀疏注意力 Top-k", "sparse_config.topk"),
+    ("稀疏索引 Top-k（块）", "sparse_attention_config.sparse_topk_blocks"),
+    ("稀疏索引块大小（token）", "sparse_attention_config.sparse_block_size"),
     ("编码器注意力头数", "encoder_attention_heads"),
     ("解码器注意力头数", "decoder_attention_heads"),
     ("编码器 FFN 维度", "encoder_ffn_dim"),

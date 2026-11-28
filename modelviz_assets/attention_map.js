@@ -48,6 +48,13 @@ function reportAttention(model) {
   if(model.overview&&['deepseek_v4','deepseek_v41'].includes(c.model_type)&&t.compress_ratios?.length>=n)
     return t.compress_ratios.slice(0,n).map(r=>r?'窗口 + 压缩 KV（'+r+'×）':'仅窗口 KV');
   if(model.overview&&c.model_type==='minimax_m2')return Array(n).fill('分组查询注意力');
+  if(c.model_type==='minimax_m3_vl'){
+    const sparse=t.sparse_attention_config?.sparse_attention_freq;
+    if(!t.layer_types&&Array.isArray(sparse)&&sparse.length===n&&sparse.every(v=>v===0||v===1))
+      return sparse.map(v=>v?'MSA 块稀疏注意力':'全注意力');
+    if(Array.isArray(t.layer_types)&&t.layer_types.length===n&&t.layer_types.every(v=>['full_attention','minimax_m3_sparse'].includes(v)))
+      return t.layer_types.map(v=>v==='minimax_m3_sparse'?'MSA 块稀疏注意力':'全注意力')
+  }
   if(c.model_type==='kimi_linear'){
     const linear=new Set(t.linear_attn_config?.kda_layers),full=new Set(t.linear_attn_config?.full_attn_layers);
     const kinds=Array.from({length:n},(_,i)=>linear.has(i+1)!==full.has(i+1)?(linear.has(i+1)?'KDA 线性注意力':'全注意力'):'');

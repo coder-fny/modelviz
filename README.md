@@ -4,11 +4,20 @@
 
 ## 效果预览
 
-**[在线体验 DeepSeek-V4.1-Flash →](https://coder-fny.github.io/modelviz-demo/)**　·　[下载离线 HTML](https://github.com/coder-fny/modelviz/raw/refs/heads/main/examples/deepseek-v4.1-flash.html)
+**[在线体验 · 选择模型 →](https://coder-fny.github.io/modelviz-demo/)**
+
+| 模型系列 | 交互报告 |
+| --- | --- |
+| Kimi | [Kimi-K3](https://coder-fny.github.io/modelviz-demo/models/kimi-k3.html) |
+| GLM | [GLM-5.3](https://coder-fny.github.io/modelviz-demo/models/glm-5-3.html) · [GLM-5.3-Flash](https://coder-fny.github.io/modelviz-demo/models/glm-5-3-flash.html) |
+| DeepSeek | [DeepSeek-V4.1-Flash](https://coder-fny.github.io/modelviz-demo/models/deepseek-v4-1-flash.html) · [DeepSeek-V4-Pro](https://coder-fny.github.io/modelviz-demo/models/deepseek-v4-pro.html) |
+| MiniMax | [MiniMax-M3](https://coder-fny.github.io/modelviz-demo/models/minimax-m3.html) |
 
 点击下图进入交互报告，选择层号可切换主图。点击 `hc_post` 文字或旁边的 `+` 可展开内部运算，查看每条连线上的张量形状。
 
-[![DeepSeek-V4.1-Flash 层号 14 的架构总览，点击进入在线体验](docs/images/deepseek-layer-overview.png)](https://coder-fny.github.io/modelviz-demo/)
+[![DeepSeek-V4.1-Flash 层号 14 的架构总览，点击进入在线体验](docs/images/deepseek-layer-overview.png)](https://coder-fny.github.io/modelviz-demo/models/deepseek-v4-1-flash.html)
+
+[下载 DeepSeek-V4.1-Flash 离线 HTML](https://github.com/coder-fny/modelviz/raw/refs/heads/main/examples/deepseek-v4.1-flash.html)
 
 <details>
 <summary>查看点击 hc_post 后的模块详情</summary>
