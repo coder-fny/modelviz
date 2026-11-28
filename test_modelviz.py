@@ -16,33 +16,6 @@ from modelviz_assets.parameters import parameter_panel
 
 class LayerMapTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js is needed to run the viewer's JavaScript")
-    def test_coverage_keeps_trace_source_and_missing_branches_distinct(self):
-        assets = Path(__file__).parent / "modelviz_assets"
-        fixture = """
-const assert=require('node:assert/strict'), mountCoverage=()=>{};
-const config={num_hidden_layers:1}, kinds=['DSA'], isDecoder=true;
-const model={mode:'示例数据流',overview:{layers:[{graph:1}]},graphs:[
-    {path:'model.layers.0',title:'DecoderLayer',nodes:[]},
-    {path:'layers.0',title:'Decoder',source_derived:true,nodes:[['合并',null]]}]};
-const entries=[['model.layers.0','DecoderLayer'],['layers.0','Decoder'],['vision','Vision']];
-const byPath=new Map(model.graphs.map((g,i)=>[g.path,i]));
-"""
-        checks = """
-let rows=reportCoverage();
-assert(rows.some(r=>r.group==='逐层记录'&&r.evidence==='源码推导 · 有样例记录'&&r.target===1));
-assert(rows.some(r=>r.group==='未展开模块'&&r.target==='vision'));
-assert(rows.some(r=>r.group==='图内未细分节点'&&r.target.owner===1));
-model.mode='权重索引结构';model.graphs=[];model.overview=null;byPath.clear();
-entries.splice(0,entries.length,['model.layers.[*]','参数路径']);
-rows=reportCoverage();
-assert(rows.some(r=>r.evidence==='仅配置层号'&&r.target===null));
-assert(rows.some(r=>r.evidence==='仅权重路径'));
-assert(!rows.some(r=>r.evidence.includes('已追踪')));
-"""
-        code = fixture + (assets / "attention_map.js").read_text("utf8") + (assets / "report_coverage.js").read_text("utf8") + checks
-        subprocess.run([shutil.which("node"), "-"], input=code.encode("utf8"), check=True)
-
-    @unittest.skipUnless(shutil.which("node"), "Node.js is needed to run the viewer's JavaScript")
     def test_layer_map_uses_decoder_schedule_and_instantiated_attention(self):
         source = (Path(__file__).parent / "modelviz_assets/attention_map.js").read_text("utf8")
         checks = """

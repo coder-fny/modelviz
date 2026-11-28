@@ -29,8 +29,3 @@ svg [role=button]{cursor:pointer}.tower>text,.tower>path,.tower text{pointer-eve
 .param-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:10px 16px;margin:10px 0 2px}
 .param-grid>div{min-width:0}.param-grid dt{color:var(--muted);font-size:12px}.param-grid dd{color:var(--ink);font:600 17px/1.45 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .parameter-card details{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.parameter-card summary{cursor:pointer;font-size:13px;color:var(--green);font-weight:600}
-.coverage>summary{font-weight:650;cursor:pointer;color:var(--green)}
-.coverage p{margin:10px 0;line-height:1.6}.coverage-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
-.coverage-tools input,.coverage-tools select{max-width:100%;min-width:0;width:auto}.coverage-tools span{font-size:12px;color:var(--muted)}
-.coverage-list{display:grid;gap:2px}.coverage-list button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;padding:6px 10px}
-.coverage-list span{min-width:0;overflow-wrap:anywhere}.coverage-list small{flex:none;color:var(--green)}
