@@ -39,6 +39,11 @@ svg [role=button]{cursor:pointer}.tower>text,.tower>path,.tower text{pointer-eve
 .param-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr));gap:10px 16px;margin:10px 0 2px}
 .param-grid>div{min-width:0}.param-grid dt{color:var(--muted);font-size:12px}.param-grid dd{color:var(--ink);font:600 17px/1.45 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .parameter-card details{margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}.parameter-card summary{cursor:pointer;font-size:13px;color:var(--green);font-weight:600}
+.coverage>summary{font-weight:650;cursor:pointer;color:var(--green)}
+.coverage p{margin:10px 0;line-height:1.6}.coverage-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0}
+.coverage-tools input,.coverage-tools select{max-width:100%;min-width:0;width:auto}.coverage-tools span{font-size:12px;color:var(--muted)}
+.coverage-list{display:grid;gap:2px}.coverage-list button{display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;width:100%;padding:6px 10px}
+.coverage-list span{min-width:0;overflow-wrap:anywhere}.coverage-list small{flex:none;color:var(--green)}
 </style>
 <style>
 .kimi-layout{display:grid;grid-template-columns:minmax(0,43fr) minmax(0,57fr);align-items:start;gap:10px;min-width:590px}
@@ -61,6 +66,45 @@ svg [role=button]{cursor:pointer}.tower>text,.tower>path,.tower text{pointer-eve
 <details class="tool-section" id="dimensionTools" open><summary>张量维度</summary><label class="choice"><input type="checkbox" id="numeric">显示样例数值</label><div class="dimensions"><label class="field">批大小 B<input id="batch" type="number" min="1" max="1024" value="1"></label><label class="field">序列长度 S<input id="seq" type="number" min="1" max="1048576" value="128"></label></div></details></aside>
 <div class="content"><!-- MODEL_PARAMETERS --><section id="modelParameters" class="parameter-card" aria-label="关键参数"><header><h2>关键参数</h2><span>文本主干</span></header><dl class="param-grid"><div title="text_config.num_hidden_layers"><dt>层数</dt><dd>93</dd></div><div title="text_config.hidden_size"><dt>隐藏维度</dt><dd>7,168</dd></div><div title="text_config.num_attention_heads"><dt>注意力头数</dt><dd>96</dd></div><div title="text_config.num_key_value_heads"><dt>KV 头数</dt><dd>96</dd></div><div title="text_config.q_lora_rank"><dt>Query 低秩维度</dt><dd>1,536</dd></div><div title="text_config.kv_lora_rank"><dt>KV 低秩维度</dt><dd>512</dd></div><div title="text_config.v_head_dim"><dt>每头 Value 维度</dt><dd>128</dd></div><div title="text_config.attn_res_block_size"><dt>残差聚合分块层数</dt><dd>12</dd></div><div title="text_config.intermediate_size"><dt>FFN 中间维度</dt><dd>33,792</dd></div><div title="text_config.vocab_size"><dt>词表大小</dt><dd>163,840</dd></div><div title="text_config.max_position_embeddings"><dt>位置数（配置）</dt><dd>1,048,576</dd></div><div title="text_config.num_experts"><dt>路由专家数</dt><dd>896</dd></div><div title="text_config.num_experts_per_token"><dt>每 token 选用的路由专家</dt><dd>16</dd></div><div title="text_config.num_shared_experts"><dt>共享专家数</dt><dd>2</dd></div><div title="text_config.routed_expert_hidden_size"><dt>路由专家输入维度</dt><dd>3,584</dd></div><div title="text_config.first_k_dense_replace"><dt>起始稠密 FFN 层数</dt><dd>1</dd></div><div title="text_config.moe_intermediate_size"><dt>专家 FFN 中间维度</dt><dd>3,072</dd></div></dl><details><summary>视觉编码器</summary><dl class="param-grid"><div title="vision_config.vt_num_hidden_layers"><dt>层数</dt><dd>27</dd></div><div title="vision_config.vt_hidden_size"><dt>隐藏维度</dt><dd>1,024</dd></div><div title="vision_config.vt_num_attention_heads"><dt>注意力头数</dt><dd>12</dd></div><div title="vision_config.vt_intermediate_size"><dt>FFN 中间维度</dt><dd>4,096</dd></div><div title="vision_config.patch_size"><dt>Patch 大小</dt><dd>14</dd></div></dl></details></section><!-- END_MODEL_PARAMETERS --><div id="attentionMap"></div><section id="kimiOverview" class="sheet"><div class="sheetbar"><h2>架构总览</h2><div class="actions"><button id="zoomKimi" aria-pressed="false">放大总览</button></div></div><div class="plate" id="kimiPlate"><div class="kimi-layout"><svg xmlns="http://www.w3.org/2000/svg" id="kimiTower" viewBox="0 0 430 990" role="group" aria-label="Kimi K3 语言主干"></svg><div id="kimiInsets"></div></div></div></section>
 <section hidden id="panel" class="sheet"><div class="sheetbar"><div><span class="path" id="path"></span><h2 id="title"></h2></div><div class="actions"><button id="back">← 上一级</button><button id="close">返回总览</button></div></div><div class="graph-intro"><p id="legend">箭头标注主要张量的 shape。橙色节点可继续展开。按无填充、无历史缓存的整段输入推导。</p><p id="kda-explanation" hidden><span id="kda-note">分头后的四个轴依次是批大小 B、序列长度 S、96 个头、每头 128 个特征。g 控制旧状态保留多少，β 控制新信息写入多少，z 调节读出后的输出。</span> 三路短卷积分别对 Q、K、V 使用 SiLU。KDA 算子对 Q/K 做 L2 归一化，从衰减分数计算 g，对写入分数取 sigmoid 得到 β。图中用 z 表示源码末尾的输出门。</p></div><div id="drawing"></div><p class="foot"><small>N 为当前专家收到的 token 数；L 为已有残差块数；P / M 为合并前后的视觉 token 数；S₀ 为合并前的文本序列长度。</small></p></section><footer class="foot">主图简写了残差路径。点击橙色块内的层号查看跨块聚合，点击「整模数据流」查看视觉输入的汇合位置。<br><a href="https://huggingface.co/moonshotai/Kimi-K3/blob/c7945ea0e737dcaddd22c68ddb7639b1407c081c/config.json">模型配置</a> · <a href="https://huggingface.co/moonshotai/Kimi-K3/blob/c7945ea0e737dcaddd22c68ddb7639b1407c081c/modeling_kimi_linear.py">参考实现</a></footer></div></div></main>
+<script id="coverage-script">/* Build the list on first open. Large traces can contain thousands of operators. */
+function mountCoverage(build, openItem, scope){
+  const box=document.createElement('details');
+  box.id='coverage';box.className='parameter-card coverage';
+  const summary=document.createElement('summary');summary.textContent='覆盖清单';
+  box.append(summary);document.getElementById('modelParameters').after(box);
+  box.addEventListener('toggle',()=>{
+    if(!box.open||box.children.length>1)return;
+    const rows=build(),counts=new Map();
+    for(const r of rows)counts.set(r.group,(counts.get(r.group)||0)+1);
+    const note=document.createElement('p');note.textContent=scope;box.append(note);
+    const tools=document.createElement('div');tools.className='coverage-tools';
+    const select=document.createElement('select'),search=document.createElement('input');
+    select.setAttribute('aria-label','覆盖范围');
+    for(const [group,count] of counts)select.add(new Option(group+'（'+count+'）',group));
+    search.type='search';search.placeholder='搜索层号、分支或路径';search.setAttribute('aria-label',search.placeholder);
+    tools.append(select,search);box.append(tools);
+    const list=document.createElement('div'),pager=document.createElement('div');
+    list.className='coverage-list';pager.className='coverage-tools';
+    const prev=document.createElement('button'),next=document.createElement('button'),status=document.createElement('span');
+    prev.textContent='上一页';next.textContent='下一页';status.setAttribute('aria-live','polite');
+    pager.append(prev,status,next);box.append(list,pager);
+    let page=0;
+    function draw(){
+      const q=search.value.trim().toLowerCase();
+      const hits=rows.filter(r=>r.group===select.value&&(r.label+' '+r.evidence).toLowerCase().includes(q));
+      list.replaceChildren();
+      for(const r of hits.slice(page*10,page*10+10)){
+        const button=document.createElement('button'),label=document.createElement('span'),badge=document.createElement('small');
+        label.textContent=r.label;badge.textContent=r.evidence;button.append(label,badge);
+        button.onclick=()=>openItem(r.target,button);list.append(button)
+      }
+      prev.disabled=page===0;next.disabled=(page+1)*10>=hits.length;
+      status.textContent=hits.length?(page*10+1)+'–'+Math.min((page+1)*10,hits.length)+' / '+hits.length:'没有匹配项'
+    }
+    select.onchange=search.oninput=()=>{page=0;draw()};prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};draw()
+  });
+}
+</script>
 <script id="attention-script">function attentionCounts(kinds) {
   const counts=new Map();
   for(const kind of kinds)counts.set(kind,(counts.get(kind)||0)+1);
@@ -273,7 +317,7 @@ function fallback(k){
 function descend(id){stack.push(id);show();window.scrollTo(0,0);el('back').focus()}
 function show(){
  document.querySelectorAll('.flow-label,.kimi-shape').forEach(t=>t.textContent=shape(t.dataset.shape));
- const key=stack.at(-1);el('panel').hidden=!key;el('kimiOverview').hidden=!!key;el('modelParameters').hidden=!!key;
+ const key=stack.at(-1);el('panel').hidden=!key;el('kimiOverview').hidden=!!key;el('modelParameters').hidden=!!key;el('coverage').hidden=!!key;
  for(const [id,active] of [['overviewNav',!key],['whole',stack[0]==='model'],['vision',stack[0]==='vision']])el(id).setAttribute('aria-current',String(active));
  if(!key)return;
  const k=layoutKey(key);el('kda-explanation').hidden=k!=='kda';el('path').textContent=['Kimi K3',...stack.map(nameOf)].join('  /  ');el('title').textContent=nameOf(key);el('back').hidden=stack.length<2;
@@ -370,11 +414,41 @@ function updateLayer(){
 }
 el('whole').onclick=e=>openNode('model',e.currentTarget);
 const layerKinds=Array.from({length:93},(_,i)=>fullLayers.has(i+1)?'Gated MLA 全注意力':'KDA 线性注意力');
-attentionMap(el('attentionMap'),layerKinds,1,selectedLayer-1,index=>{
+const selectKimiLayer=attentionMap(el('attentionMap'),layerKinds,1,selectedLayer-1,index=>{
  selectedLayer=index+1;
  if(stack.length)stack=stack.slice(0,1);
  updateLayer()
 });
+mountCoverage(()=>{
+ const rows=[],add=(group,label,evidence,target)=>rows.push({group,label,evidence,target});
+ layerKinds.forEach((kind,i)=>add('逐层记录','层 '+(i+1)+' · '+kind+(i===0?' · 稠密 FFN':' · LatentMoE'),'源码推导',{key:'block',layer:i+1}));
+ for(const [key,markup] of Object.entries(layouts)){
+   if(['blockFirst','blockBoundary'].includes(key))continue;
+   add('分支与模块图',nameOf(key),'源码推导',{key})
+ }
+ for(const [key,[label]] of Object.entries(data)){
+   if(!layouts[key])add('未展开模块',label,'仅输入输出',{key})
+ }
+ for(const [layout,markup] of Object.entries(layouts)){
+   const key=layout.startsWith('block')?'block':layout;
+   const layer={blockFirst:1,blockBoundary:13,block:4}[layout];
+   const doc=new DOMParser().parseFromString(markup,'image/svg+xml');
+   for(const node of doc.querySelectorAll('.node:not(.tensor-label)')){
+     const id=node.querySelector('title').textContent;
+     if(layouts[id]||data[id]||['attention','ff','before','x','y'].includes(id))continue;
+     const label=node.querySelector('text')?.textContent;
+     if(label)add('图内未细分节点',nameOf(key)+(layer?' · 层 '+layer:'')+' / '+label,'查看所在计算图',{key,layer,id})
+   }
+ }
+ return rows
+},({key,layer,id},button)=>{
+ if(layer){selectedLayer=layer;selectKimiLayer(layer-1);updateLayer()}
+ openNode(key,button);
+ if(id){
+   const node=[...el('drawing').querySelectorAll('.node')].find(n=>n.querySelector('title').textContent===id);
+   if(node){node.querySelector('path,polygon,rect')?.setAttribute('stroke-width','3');node.scrollIntoView({block:'center'})}
+ }
+},'本报告依据已匹配的 Kimi K3 配置与源码绘制。层号从 1 开始。未展开模块仅列输入输出，图内节点可定位到所属计算图。');
 el('numeric').onchange=show;el('batch').oninput=show;el('seq').oninput=show;updateLayer()
 </script></html>
 

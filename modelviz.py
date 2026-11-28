@@ -278,7 +278,8 @@ def report(args):
             html = (ROOT / "Kimi-K3-interactive.html").read_text("utf-8-sig")
             for tag, element_id, asset in (("style", "report-theme", "report.css"),
                                           ("style", "attention-style", "attention_map.css"),
-                                          ("script", "attention-script", "attention_map.js")):
+                                          ("script", "attention-script", "attention_map.js"),
+                                          ("script", "coverage-script", "coverage.js")):
                 content = (ASSETS / asset).read_text("utf8")
                 html = re.sub(rf'(<{tag} id="{element_id}">).*?(</{tag}>)',
                               lambda m: m[1] + content + m[2], html, count=1, flags=re.S)
@@ -373,6 +374,8 @@ def render_report(args, name, config, modules, graphs, mode, message, descriptio
     template = template.replace("/* FLOW_LAYOUT */", (ASSETS / "flow.js").read_text("utf8"))
     template = template.replace("/* ATTENTION_MAP */", (ASSETS / "attention_map.js").read_text("utf8"))
     template = template.replace("/* ATTENTION_CSS */", (ASSETS / "attention_map.css").read_text("utf8"))
+    template = template.replace("/* COVERAGE_UI */", (ASSETS / "coverage.js").read_text("utf8"))
+    template = template.replace("/* REPORT_COVERAGE */", (ASSETS / "report_coverage.js").read_text("utf8"))
     viz = (ASSETS / "viz-global.js").read_text("utf-8")
     template = template.replace("/* TOWER_RENDERER */", (ASSETS / "tower.js").read_text("utf8") if overview else "")
     return name, template.replace("<!-- MODEL_PARAMETERS -->", parameter_panel(config)).replace("/* VIZ_RUNTIME */",viz).replace("/* MODEL_DATA */",encoded), mode
