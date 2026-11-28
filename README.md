@@ -4,9 +4,11 @@
 
 ## 效果预览
 
-**DeepSeek-V4.1-Flash 架构总览。** 图中选中层号 14；带星号的 1 和 14 是含 Engram 的两层。切换层号时，下方主图会同步更新。
+**[下载 DeepSeek-V4.1-Flash 交互示例](https://github.com/coder-fny/modelviz/raw/refs/heads/main/examples/deepseek-v4.1-flash.html)**。用浏览器打开下载的 HTML 即可切换层号，点击 `hc_post` 文字或旁边的 `+` 可展开内部运算。
 
-![DeepSeek-V4.1-Flash 的混合注意力逐层分布，以及层号 14 的语言主干和 MoE 专家结构](docs/images/deepseek-layer-overview.png)
+下图为层号 14 的静态预览。点击图片可查看 `hc_post` 详情图。
+
+[![DeepSeek-V4.1-Flash 层号 14 的架构总览，点击查看 hc_post 内部运算](docs/images/deepseek-layer-overview.png)](docs/images/deepseek-hc-post.png)
 
 <details>
 <summary>查看点击 hc_post 后的模块详情</summary>

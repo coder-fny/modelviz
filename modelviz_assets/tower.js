@@ -36,6 +36,8 @@ function renderTower(cover, tower, layerIndex, kinds) {
     const group=add('g',{'class':'operator'});
     interactive(group,label,()=>go(destination(g,id)));
     if(circle){
+      // Hit area spans the caption, the gap, and the small residual junction.
+      add('path',{d:`M${x-76} ${y-18}h94v36h-94Z`,fill:'transparent','pointer-events':'all'},group);
       add('circle',{cx:x,cy:y,r:12,fill,stroke:'#354f44','stroke-width':1.7},group);
       text(x,y+6,'+',21,{fill:ink},group);
       const caption=text(x-19,y+4,label,12,{'text-anchor':'end',fill:'#53422c'},group);
