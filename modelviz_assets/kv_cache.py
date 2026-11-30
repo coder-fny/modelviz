@@ -23,7 +23,30 @@ def cache_terms(config):
             terms.append((label, layers, width, ratio, window))
 
     note = ""
-    if family in ("deepseek_v4", "deepseek_v41"):
+    if family=="moondream1" and "HfMoondream" in config.get("architectures",[]):
+        text=config["config"].get("text",{})
+        width=text.get("dim",2048)//text.get("n_heads",32)
+        add("文本 K + V",text.get("n_layers",24),2*text.get("n_kv_heads",32)*width)
+        note="缺省字段采用 moondream2 的 TextConfig（5d6c926）。S 包括已缓存的视觉前缀。"
+    elif family in ("unlimited_ocr","deepseek_vl_v2") and t.get("use_mla") is False:
+        width=t["hidden_size"]//t["num_attention_heads"]
+        add("文本 MHA · K + V",n,2*t["num_key_value_heads"]*width)
+        note="S 表示实际保留的 KV 位置数，包括视觉前缀。输入位置被丢弃时，请使用保留长度。"
+    elif family=="gpt_neo":
+        add("全长 K + V",n,2*t["hidden_size"])
+        note="按保留完整历史的动态缓存计算；局部注意力掩码限制读取范围。"
+    elif family=="minicpm_sala":
+        mixers=t["mixer_types"]
+        if len(mixers)!=n or set(mixers)-{"minicpm4","lightning-attn"}:
+            raise ValueError()
+        add("稀疏层主 K + V（仅主缓存）",mixers.count("minicpm4"),2*t["num_key_value_heads"]*t["head_dim"])
+        note="仅统计主 K/V。额外的压缩索引键、分组余量与 Lightning Attention 状态占用另计。"
+    elif kind=="qwen4_exp_text":
+        indexed=sum(v in ("indexed_attention","full_attention") for v in t["layer_types"])
+        add("QSA 主 K + V",indexed,2*t["num_key_value_heads"]*t["head_dim"])
+        add("QSA 原始索引键",indexed,t["indexer_kv_heads"]*t["indexer_head_dim"])
+        note="索引器先保存原始键，再按块选择。位置编号与线性注意力的固定状态另计。"
+    elif family in ("deepseek_v4", "deepseek_v41"):
         ratios = t["compress_ratios"][:n]
         if len(ratios) != n:
             raise ValueError()
@@ -124,6 +147,8 @@ def cache_panel(config):
         return '<div class="kv-cache">'+title+'<p>'+escape(note)+'</p></div>'
     t=config.get("text_config") or config
     limit=t.get("max_position_embeddings") or t.get("n_positions")
+    if config.get("model_type")=="moondream1":
+        limit=config["config"].get("text",{}).get("max_context",2048)
     length=min(4096,limit) if type(limit) is int and limit>0 else 4096
     total=0
     growth=0
@@ -136,7 +161,8 @@ def cache_panel(config):
         pos=f"min(S, {window})" if window else f"⌊S/{ratio}⌋" if ratio!=1 else "S"
         lines.append(f'<li data-factor="{layers*width*2}" data-ratio="{ratio}" data-window="{window}">{escape(label)} · {layers} 层 × {width:,} 元素 × {pos} × 2 字节</li>')
     unit=lambda size:f"{size:,.2f} 字节/token（{size/1024:,.2f} KiB/token）"
-    return ('<div class="kv-cache">'+title+'<p>单序列 · 全部文本主干层 · BF16 / FP16 · 逻辑缓存有效载荷</p>'
+    scope="仅主 K/V，不含额外索引键" if config.get("model_type")=="minicpm_sala" else "逻辑缓存有效载荷"
+    return ('<div class="kv-cache">'+title+f'<p>单序列 · 全部文本主干层 · BF16 / FP16 · {scope}</p>'
             +f'<label>上下文 S（token） <input type="number" min="1" max="{limit if type(limit) is int and limit>0 else 2147483647}" step="1" value="{length}" aria-label="KV cache 上下文长度"></label>'
             +f'<p><strong>平均 <output>{unit(total/length)}</output></strong></p>'
             +f'<p>序列从 S 到 S+1 的逻辑增量 <output>{growth:,} 字节</output></p>'
