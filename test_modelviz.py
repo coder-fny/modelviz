@@ -56,6 +56,51 @@ class KVCacheTests(unittest.TestCase):
                                 num_attention_heads=48, num_key_value_heads=8, head_dim=128))
         self.assertIn("253,952.00 字节/token", html)
 
+    def test_hybrid_fixed_state_shapes(self):
+        from modelviz_assets.kv_cache import fixed_states
+        def sizes(c):
+            return [n for _, n in fixed_states(c)]
+        kimi = dict(num_hidden_layers=3, linear_attn_config=dict(full_attn_layers=[2], kda_layers=[1,3],
+                    num_heads=4, head_dim=8, short_conv_kernel_size=3))
+        self.assertEqual(sizes(dict(model_type="kimi_k3", text_config=kimi)), [2048, 1152])
+        kimi["linear_attn_config"]["kda_layers"] = [1, 2]
+        with self.assertRaises(ValueError):
+            sizes(dict(model_type="kimi_linear", **kimi))
+        qwen = dict(model_type="qwen3_next", num_hidden_layers=4, full_attention_interval=2,
+                    linear_num_key_heads=2, linear_key_head_dim=4, linear_num_value_heads=6,
+                    linear_value_head_dim=8, linear_conv_kernel_dim=3)
+        self.assertEqual(sizes(qwen), [1536, 768])
+        qwen.update(model_type="qwen4_exp_text", ple_layer_ids=[1], ngram_size=3, hc_count=2,
+                    hidden_size=12, ple_conv_kernel_size=2)
+        self.assertEqual(sizes(dict(text_config=qwen)), [1536, 768, 16, 144])
+        nvidia = dict(model_type="nemotron_h", hybrid_override_pattern="M*-EM", mamba_num_heads=2,
+                      mamba_head_dim=4, ssm_state_size=8, n_groups=1, conv_kernel=3)
+        self.assertEqual(sizes(nvidia), [512, 288])
+        nvidia["layers_block_type"]=["linear_attention","full_attention","mlp","moe","linear_attention"]
+        self.assertEqual(sizes(nvidia), [512, 288])
+        self.assertEqual(sizes(dict(model_type="minicpm_sala", head_dim=8, num_attention_heads=4,
+                              mixer_types=["minicpm4","lightning-attn"])), [1024])
+
+    def test_compressor_states_and_engram_sharing(self):
+        from modelviz_assets.kv_cache import cache_panel, fixed_states
+        t = dict(compress_ratios=[0,4,128,4], num_hidden_layers=3, head_dim=8, index_head_dim=2)
+        self.assertEqual([n for _,n in fixed_states(dict(model_type="deepseek_v4", **t))], [1024,256,8192])
+        t.update(compress_ratios=[1,2,2], kv_source_layer_ids=[0,1], index_source_layer_ids=[0,1,2],
+                 engram_layer_ids=[1,2], sliding_window=2)
+        cfg = dict(model_type="deepseek_v41", text_config=t)
+        self.assertEqual([n for _,n in fixed_states(cfg)], [128])
+        self.assertIn('data-factor="8" data-ratio="1" data-window="0">Engram', cache_panel(cfg))
+
+    def test_encoder_length_and_sliding_window(self):
+        from modelviz_assets.kv_cache import cache_panel, cache_terms
+        t5 = dict(model_type="t5", num_heads=2, d_kv=4, num_layers=3)
+        self.assertIn('data-encoder="96"', cache_panel(t5))
+        self.assertNotIn("<input", cache_panel(dict(t5, architectures=["T5EncoderModel"])))
+        self.assertNotIn("<input", cache_panel(dict(model_type="bart", architectures=["BartForSequenceClassification"])))
+        mistral = dict(model_type="mistral", num_attention_heads=4, num_key_value_heads=2, head_dim=8,
+                       num_hidden_layers=3, sliding_window=16)
+        self.assertEqual(cache_terms(mistral)[0][0][1:], (3,32,1,15))
+
     def test_compressed_cache_counts_owners_and_complete_groups(self):
         from modelviz_assets.kv_cache import cache_terms
         terms, _ = cache_terms(dict(model_type="deepseek_v41", text_config=dict(
