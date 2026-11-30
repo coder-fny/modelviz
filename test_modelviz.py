@@ -36,6 +36,20 @@ assert.deepEqual(reportAttention({config,modules}),['MLA + DSA 稀疏索引']);
 
 
 class KVCacheTests(unittest.TestCase):
+    def test_glm_flash_fixed_states_are_amortized_once(self):
+        from modelviz_assets.kv_cache import cache_panel, glm_kda_states
+        text = dict(num_hidden_layers=45, layer_types=["linear_attention"]*34+["deepseek_sparse_attention"]*11,
+                    indexer_types=["full"]*45, kv_lora_rank=512, qk_rope_head_dim=0, index_head_dim=128,
+                    linear_attn_config=dict(num_heads=64, head_dim=128, short_conv_kernel_size=4))
+        cfg = dict(model_type="glm5_next", text_config=text)
+        self.assertEqual([size for _,size in glm_kda_states(cfg)], [142606336, 6684672])
+        html = cache_panel(cfg)
+        self.assertIn("53,366.00 字节/token", html)
+        self.assertIn("16,918 字节</output>", html)
+        text["linear_attn_config"] = dict(num_heads=2, head_dim=8, short_conv_kernel_size=3)
+        self.assertEqual([size for _,size in glm_kda_states(cfg)], [34*512, 34*288])
+        self.assertEqual(glm_kda_states(dict(model_type="glm_moe_dsa")), [])
+
     def test_gqa_counts_kv_heads(self):
         from modelviz_assets.kv_cache import cache_panel
         html = cache_panel(dict(model_type="minimax_m2", num_hidden_layers=62,

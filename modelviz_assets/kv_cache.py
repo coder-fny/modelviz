@@ -78,7 +78,7 @@ def cache_terms(config):
                 add(f"索引键 + 池化门 + 有效位（{dim} + {dim} + 1）",num,2*dim+1)
             else:
                 add("独立索引键",num,dim)
-        if len(ids)<n:
+        if len(ids)<n and family!="glm5_next":
             note += f" {n-len(ids)} 层 KDA 的循环和卷积状态为每条序列的固定开销，单独于逐 token KV。"
     elif kind in ("gemma4_text","gemma4_unified_text"):
         from transformers import AutoConfig
@@ -137,13 +137,39 @@ def cache_terms(config):
     return terms,note
 
 
+def glm_kda_states(config):
+    """Persistent tensors of a single sequence in the ordinary Transformers decode cache."""
+    if config.get("model_type") != "glm5_next":
+        return []
+    text = config.get("text_config", config)
+    schedule = text["layer_types"]
+    if len(schedule) != text["num_hidden_layers"] or set(schedule) - {"linear_attention", "deepseek_sparse_attention"}:
+        raise ValueError("未知的解码层类型")
+    layers = schedule.count("linear_attention")
+    if not layers:
+        return []
+    linear = text.get("linear_attn_config", {})
+    heads = linear.get("num_heads", text.get("linear_num_heads", 64))
+    dim = linear.get("head_dim", text.get("linear_head_dim", 128))
+    kernel = linear.get("short_conv_kernel_size", text.get("linear_conv_kernel_dim", 4))
+    if any(type(v) is not int or v < 1 for v in (heads, dim, kernel)):
+        raise ValueError("无效的 KDA 状态维度")
+    return [
+        (f"KDA 循环状态（FP32）· {layers} 层 × {heads} 头 × {dim} × {dim} × 4 字节",
+         layers * heads * dim * dim * 4),
+        (f"KDA 短卷积历史（BF16 / FP16）· {layers} 层 × 3 路 Q/K/V × {heads} 头 × {dim} 维 × {kernel} 位置 × 2 字节",
+         layers * 3 * heads * dim * kernel * 2),
+    ]
+
+
 def cache_panel(config):
     title='<h3>每 token 的 KV cache</h3>'
     try:
         terms,note=cache_terms(config)
+        states=glm_kda_states(config)
     except (KeyError,TypeError,ValueError,IndexError,ZeroDivisionError,AttributeError):
         return '<div class="kv-cache">'+title+'<p>当前配置尚不能确定缓存布局。计算方法为逐层累加持久缓存张量的元素数 × 每元素字节数，再除以序列长度。</p></div>'
-    if not terms:
+    if not terms and not states:
         return '<div class="kv-cache">'+title+'<p>'+escape(note)+'</p></div>'
     t=config.get("text_config") or config
     limit=t.get("max_position_embeddings") or t.get("n_positions")
@@ -162,12 +188,24 @@ def cache_panel(config):
         lines.append(f'<li data-factor="{layers*width*2}" data-ratio="{ratio}" data-window="{window}">{escape(label)} · {layers} 层 × {width:,} 元素 × {pos} × 2 字节</li>')
     unit=lambda size:f"{size:,.2f} 字节/token（{size/1024:,.2f} KiB/token）"
     scope="仅主 K/V，不含额外索引键" if config.get("model_type")=="minicpm_sala" else "逻辑缓存有效载荷"
-    return ('<div class="kv-cache">'+title+f'<p>单序列 · 全部文本主干层 · BF16 / FP16 · {scope}</p>'
+    precision="BF16 / FP16"
+    summary=""
+    counted="仅计算 KV 与列出的索引缓存。"
+    if states:
+        fixed=sum(size for _,size in states)
+        total+=fixed
+        precision+=" · KDA 循环状态 FP32"
+        summary=f'<p>KDA 固定状态 <strong>{fixed/2**20:,.3f} MiB/序列</strong>，每 token 分摊 {fixed:,} ÷ S 字节。</p>'
+        counted="含上述两项 KDA 状态，按常规逐 token 解码估算。"
+        for label,size in states:
+            # One resident copy at every supported S >= 1, with zero incremental growth.
+            lines.append(f'<li data-factor="{size}" data-ratio="1" data-window="1">{label} = {size:,} 字节/序列</li>')
+    return ('<div class="kv-cache">'+title+f'<p>单序列 · 全部文本主干层 · {precision} · {scope}</p>'+summary
             +f'<label>上下文 S（token） <input type="number" min="1" max="{limit if type(limit) is int and limit>0 else 2147483647}" step="1" value="{length}" aria-label="KV cache 上下文长度"></label>'
             +f'<p><strong>平均 <output>{unit(total/length)}</output></strong></p>'
             +f'<p>序列从 S 到 S+1 的逻辑增量 <output>{growth:,} 字节</output></p>'
             +'<details><summary>计算方式</summary><p>平均占用 = 以下各项字节数之和 ÷ S。滑窗达到上限后循环使用，压缩项按完整组数计。</p><ul>'
-            +''.join(lines)+'</ul><p>'+escape(note)+' 仅计算 KV 与列出的索引缓存。分配器预留、页对齐和临时张量另计。</p></details>'
+            +''.join(lines)+'</ul><p>'+escape(note)+' '+counted+'分配器预留、页对齐和临时张量另计。</p></details>'
             +"""<script>(()=>{const card=document.currentScript.parentElement,input=card.querySelector('input'),[out,delta]=card.querySelectorAll('output');
 input.oninput=()=>{const s=input.valueAsNumber;if(!input.validity.valid||!Number.isSafeInteger(s)||s<1){out.textContent='请输入范围内的正整数';delta.textContent='—';return}
 let bytes=0,growth=0;for(const row of card.querySelectorAll('li')){const {factor,window,ratio}=row.dataset;
