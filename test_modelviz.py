@@ -35,6 +35,28 @@ assert.deepEqual(reportAttention({config,modules}),['MLA + DSA 稀疏索引']);
         subprocess.run([shutil.which("node"), "-"], input=(source + checks).encode("utf8"), check=True)
 
 
+class KVCacheTests(unittest.TestCase):
+    def test_gqa_counts_kv_heads(self):
+        from modelviz_assets.kv_cache import cache_panel
+        html = cache_panel(dict(model_type="minimax_m2", num_hidden_layers=62,
+                                num_attention_heads=48, num_key_value_heads=8, head_dim=128))
+        self.assertIn("253,952.00 字节/token", html)
+
+    def test_compressed_cache_counts_owners_and_complete_groups(self):
+        from modelviz_assets.kv_cache import cache_terms
+        terms, _ = cache_terms(dict(model_type="deepseek_v41", text_config=dict(
+            num_hidden_layers=4, head_dim=8, sliding_window=2, compress_ratios=[0,2,2,2,1],
+            index_head_dim=4, kv_source_layer_ids=[1], index_source_layer_ids=[1,3])))
+        def size(s):
+            return sum(2*l*d*(min(w,s) if w else s//r) for _,l,d,r,w in terms)
+        self.assertEqual([size(s) for s in range(1,5)], [64,152,152,176])
+
+    def test_encoder_and_unknown_model(self):
+        from modelviz_assets.kv_cache import cache_panel
+        self.assertIn("无需逐 token",cache_panel(dict(model_type="bert")))
+        self.assertIn("尚不能确定",cache_panel(dict(model_type="custom",num_attention_heads=8)))
+
+
 class ParameterPanelTests(unittest.TestCase):
     def test_branch_dimensions_and_routing(self):
         config = glm_fixture()

@@ -2,6 +2,8 @@
 
 from html import escape
 
+from .kv_cache import cache_panel
+
 
 CORE = (
     ("隐藏维度", "hidden_size d_model n_embd n_embed dim vt_hidden_size audio_embed_dim"),
@@ -131,4 +133,4 @@ def parameter_panel(config):
     content = f'<header><h2>关键参数</h2>{subtitle}</header>{grid(items)}{note}'
     for label, items in groups[1:]:
         content += f'<details><summary>{label}</summary>{grid(items)}</details>'
-    return f'<section id="modelParameters" class="parameter-card" aria-label="关键参数">{content}</section>'
+    return f'<section id="modelParameters" class="parameter-card" aria-label="关键参数">{content}{cache_panel(config)}</section>'
