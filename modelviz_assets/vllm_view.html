@@ -1,0 +1,35 @@
+<style>
+body.runtime-open>main{display:none!important}
+#runtime-tabs,#runtime-view{width:min(1440px,96%);margin:1rem auto;color:#183d3c;font-family:system-ui,"Microsoft YaHei",sans-serif}
+#runtime-tabs{display:flex;gap:.35rem;align-items:center}
+#runtime-tabs button,#runtime-view button,#runtime-view select{font:inherit;cursor:pointer;max-width:100%}
+#runtime-tabs button,#runtime-roles button{border:1px solid #bdcfc9;border-radius:7px;background:#fff;color:#254943;padding:.36rem .65rem}
+#runtime-tabs [aria-pressed=true],#runtime-roles [aria-pressed=true]{background:#174e47;color:white}
+#runtime-view[hidden]{display:none}
+#runtime-view h1{font-size:clamp(1.65rem,3vw,2.6rem);margin:.4em 0 .15em}
+#runtime-view h2{font-size:1.12rem;margin:.3em 0 .65em}
+#runtime-view p{margin:.5em 0;color:#445f5b}
+#runtime-view a{color:#066964;text-decoration:underline;text-underline-offset:3px}
+.rv-grid{display:grid;grid-template-columns:minmax(320px,.85fr) minmax(380px,1.15fr);align-items:start;gap:1rem;margin-top:1rem}
+.rv-card{background:white;border:1px solid #cdded8;border-radius:14px;padding:clamp(12px,2vw,24px);min-width:0}
+.rv-card svg{display:block;width:100%;height:auto;max-width:540px;margin:auto}
+.rv-card svg [role=button]{cursor:pointer}
+.rv-card svg [role=button]:focus-visible{outline:2px solid #007d73}
+#runtime-roles{display:flex;flex-wrap:wrap;gap:.35em;font-size:.84rem}
+#rv-trace{border-top:1px solid #d2e1db;margin-top:1rem;padding-top:1rem;overflow-wrap:anywhere}
+#rv-trace li{margin:.4em 0;padding:.55em .75em;border-left:3px solid #9ac3b6;background:#f6faf8;font-size:.9rem}
+#rv-trace ol{padding-left:1.8em}
+#rv-trace small,#rv-trace code{display:block;overflow-wrap:anywhere;white-space:normal}
+#rv-trace img{width:100%;max-width:550px;display:block;margin:1em auto}
+.rv-params{display:flex;gap:1.25em;flex-wrap:wrap;margin:.85em 0;color:#314d48}
+.rv-params b{display:block;font-size:1.15rem;color:#153d36}
+.rv-operator-diagram{margin:1em auto;border-top:1px solid #d5e2dc;padding-top:1em}
+.rv-operator-diagram svg{width:auto;max-width:100%;height:auto}
+#rv-layers .attention-strip button[aria-pressed=true]{background:#195c54;color:white}
+@media(max-width:850px){.rv-grid{grid-template-columns:1fr}#runtime-view,#runtime-tabs{width:96%}}
+</style>
+<nav id="runtime-tabs" aria-label="图的实现依据"><button id="rv-tab" aria-pressed="true">vLLM 实现图</button><button id="rv-reference" aria-pressed="false">模型结构与缓存估算</button></nav>
+<section id="runtime-view"><h1 id="rv-title"></h1><p id="rv-meta"></p><div class="rv-params" id="rv-params"></div><div id="rv-layers"></div><div class="rv-grid"><section class="rv-card"><h2>语言主干</h2><div id="rv-tower"></div></section><section class="rv-card" id="rv-detail"><h2 id="rv-selected"></h2><p id="rv-story"></p><div id="runtime-roles"></div><div id="rv-trace"></div></section></div></section>
+<script>(function(data){
+/* APPLICATION */
+})(/* PAYLOAD */);</script>

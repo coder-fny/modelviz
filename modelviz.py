@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from modelviz_assets.parameters import parameter_panel
+from modelviz_assets.vllm_view import attach as attach_vllm
 
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "modelviz_assets"
@@ -290,7 +291,7 @@ def report(args):
                           lambda m: m[1]+kda_note(linear["num_heads"],linear["head_dim"])+m[2], html, count=1)
             for field, value in (("batch", args.batch), ("seq", args.seq)):
                 html = re.sub(rf'(id="{field}"[^>]*?value=")\d+', lambda m: m[1] + str(value), html)
-            return name, html, "Kimi K3 源码适配图"
+            return name, attach_vllm(html, config), "Kimi K3 源码适配图"
         from modelviz_assets import deepseek_v41, glm5_next, minimax_m2
         from modelviz_assets.deepseek_overview import overview
         adapter, reference = {
@@ -383,7 +384,8 @@ def render_report(args, name, config, modules, graphs, mode, message, descriptio
     template = template.replace("/* ATTENTION_CSS */", (ASSETS / "attention_map.css").read_text("utf8"))
     viz = (ASSETS / "viz-global.js").read_text("utf-8")
     template = template.replace("/* TOWER_RENDERER */", (ASSETS / "tower.js").read_text("utf8") if overview else "")
-    return name, template.replace("<!-- MODEL_PARAMETERS -->", parameter_panel(config)).replace("/* VIZ_RUNTIME */",viz).replace("/* MODEL_DATA */",encoded), mode
+    html = template.replace("<!-- MODEL_PARAMETERS -->", parameter_panel(config)).replace("/* VIZ_RUNTIME */",viz).replace("/* MODEL_DATA */",encoded)
+    return name, attach_vllm(html, config), mode
 
 
 def main():
