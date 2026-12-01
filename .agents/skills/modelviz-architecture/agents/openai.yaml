@@ -1,4 +1,4 @@
 interface:
   display_name: "模型架构图 · ModelViz"
-  short_description: "从模型配置与实现绘制可下钻的主干、混合层、张量形状与缓存图"
-  default_prompt: "使用 $modelviz-architecture，根据我提供的模型链接绘制同款可交互架构图。"
+  short_description: "依据 vLLM 源码绘制交互架构图，为难以理解的机制生成原理插图"
+  default_prompt: "使用 $modelviz-architecture，根据模型链接和 vLLM 源码绘制交互架构图，为不直观的机制生成原理图。"

@@ -18,6 +18,8 @@
 
 公开 CLI 会核对并按需更新当前环境的 Transformers 稳定版。生成后的 HTML 可离线打开。自定义 modeling 先审阅源码，按任务需要决定是否显式启用 `--trust-remote-code`。权重索引能说明参数层级；实际激活 shape 和执行顺序要从 forward 推导或追踪。
 
+**已有报告作为绘图底稿。** 先读每个分支标注的来源。对于来自 Transformers 追踪、模型仓库参考实现或权重索引的部分，找到目标 vLLM 修订实际调用的类与函数，核对并更新该部分的节点、连线、shape 和出处，再发布 vLLM 版。某个 Ascend 算子已核对时，只将该结论用于对应后端和阶段。
+
 | 要改什么 | 从哪里入手 |
 |---|---|
 | 新架构与适配条件 | `modelviz.py` 的 `report` 和 `modelviz_assets/references.py` 的 `reference_status`。核对相关配置、修订或源码指纹，再注册适配器。参考图与当前模型冲突时记录差异。 |
