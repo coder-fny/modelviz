@@ -351,6 +351,14 @@ def report(args):
 
 
 def render_report(args, name, config, modules, graphs, mode, message, description=None, overview=None, semantic_data=None):
+    if config.get("model_type")=="glm_moe_dsa" and graphs and overview is None:
+        from modelviz_assets.glm_dsa_overview import from_trace
+        details=(semantic_data or {}).get("graphs",[])
+        result=from_trace(config,graphs,len(details))
+        if result:
+            root,overview=result
+            semantic_data={**(semantic_data or {}),"graphs":[*details,root]}
+            description="逐层 DSA 与索引复用 · 主干按实际前向子模块绘制，算子详情来自样例追踪。"
     if config.get("model_type") == "minimax_m3_vl" and graphs and overview is None:
         from modelviz_assets import minimax_m3
         if minimax_m3.matches(config):

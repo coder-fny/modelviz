@@ -6,6 +6,8 @@
 
 **[在线体验 · 选择模型 →](https://coder-fny.github.io/modelviz-demo/)**
 
+七个模型的单文件 HTML 可从[离线示例目录](examples/)下载。要用相同版式绘制其他模型，可在 Codex 中调用 `$modelviz-architecture` 并附上模型链接。[查看绘图 skill](.agents/skills/modelviz-architecture/SKILL.md)
+
 | 模型系列 | 交互报告 |
 | --- | --- |
 | Kimi | [Kimi-K3](https://coder-fny.github.io/modelviz-demo/models/kimi-k3.html) |

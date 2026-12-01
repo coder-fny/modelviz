@@ -259,6 +259,40 @@ def fixed_states(config):
     return rows
 
 
+def glm_backend_comparison(t):
+    """Source-level comparison. Page padding and allocated block counts come from the running engine."""
+    vllm = "https://github.com/vllm-project/vllm/blob/08c86d27333cce0d8ac73c587e562394bf1ae0be"
+    ascend = "https://github.com/vllm-project/vllm-ascend/blob/f87fcb1c0071ce9ebba0651693a9a700439a0fa2"
+    parts = [
+        '<details><summary>与 vLLM、vLLM-Ascend 的实现对照</summary>',
+        '<p>上方计算器使用 Transformers 缓存布局。下列示例分项计算后端张量的有效数据量。</p>',
+    ]
+    linear = t.get("linear_attn_config") or {}
+    heads, dim, kernel = (linear.get(k) for k in ("num_heads", "head_dim", "short_conv_kernel_size"))
+    layers = t.get("layer_types", []).count("linear_attention")
+    if layers and all(type(v) is int and v > 0 for v in (heads, dim, kernel)) and heads % 8 == 0:
+        local = heads // 8
+        size = layers * (local*dim*dim*4 + 3*local*dim*(kernel-1)*2)
+        parts.append(f'<p><b>vLLM KDA</b>　示例取 TP=8、PP=1、无推测解码，每层一个状态槽。'
+                     f'每个 rank 有 {local} 个头，{layers} 层合计 {size:,} 字节。'
+                     f'每层循环矩阵为 {local} × {dim} × {dim} × 4 字节，'
+                     f'Q/K/V 卷积历史为 3 × {local} × {dim} × {kernel-1} × 2 字节。'
+                     '开启推测解码时，卷积历史宽度为核宽 − 1 + 草稿 token 数。</p>')
+    pool, width = t.get("index_kpool"), t.get("index_head_dim")
+    if all(type(v) is int and v > 0 for v in (pool, width)):
+        parts.append(f'<p><b>Ascend KeyPool</b>　BF16 路径每 {pool} 个 token 生成一个 {width} 维索引键。'
+                     f'每层每个完整池 {width*2} 字节，池满时才增加。未满池的 K 和 gate 另存于 FP32 环形缓冲。'
+                     'FP8、INT8 路径还需计入缩放系数。</p>')
+    parts.append('<p><b>Ascend 缓存池</b>　MLA 主缓存与压缩索引共享调度块编号。'
+                 '分配器分别对齐 MLA/KDA 大页和索引/尾部小页。'
+                 '每块字节数 = 大页槽数 × 大页字节数 + 小页槽数 × 小页字节数 + 草稿层开销。'
+                 '引擎缓存池还取决于各 rank 实际分配的块数。</p>'
+                 f'<p><a href="{vllm}/vllm/model_executor/layers/mamba/mamba_utils.py">vLLM 状态形状</a> · '
+                 f'<a href="{ascend}/vllm_ascend/models/glm5next/attention.py">Ascend 索引与尾部缓存</a> · '
+                 f'<a href="{ascend}/vllm_ascend/models/glm5next/cache_config.py">Ascend 分页布局</a></p></details>')
+    return "".join(parts)
+
+
 def cache_panel(config):
     title='<h3>每 token 的 KV cache</h3>'
     try:
@@ -301,6 +335,10 @@ def cache_panel(config):
         lines.append(f'<li data-factor="{layers*width*2}" data-ratio="{ratio}" data-window="{window}">{escape(label)} · {layers} 层 × {width:,} 元素 × {pos} × 2 字节</li>')
     unit=lambda size:f"{size:,.2f} 字节/token（{size/1024:,.2f} KiB/token）"
     scope="主 K/V 与 Lightning 状态，CUDA 稀疏索引另计" if config.get("model_type")=="minicpm_sala" else "逻辑缓存有效载荷"
+    comparison=""
+    if config.get("model_type")=="glm5_next":
+        scope="Transformers 参考实现 · 未分片张量有效载荷"
+        comparison=glm_backend_comparison(t)
     precision="BF16 / FP16"
     summary=""
     counted="仅计算 KV 与列出的索引缓存。"
@@ -319,7 +357,7 @@ def cache_panel(config):
             +encoder_input+f'<p><strong>平均 <output>{unit(total/length)}</output></strong></p>'
             +f'<p>序列从 S 到 S+1 的逻辑增量 <output>{growth:,} 字节</output></p>'
             +'<details><summary>计算方式</summary><p>平均占用 = 以下各项字节数之和 ÷ S。滑窗达到上限后循环使用，压缩项按完整组数计。</p><ul>'
-            +''.join(lines)+'</ul><p>'+escape(note)+' '+counted+'分配器预留、页对齐和临时张量另计。</p></details>'
+            +''.join(lines)+'</ul><p>'+escape(note)+' '+counted+'分配器预留、页对齐和临时张量另计。</p></details>'+comparison
             +"""<script>(()=>{const card=document.currentScript.parentElement,[input,encoder]=card.querySelectorAll('input'),[out,delta]=card.querySelectorAll('output');
 card.oninput=()=>{const s=input.valueAsNumber;if(!input.validity.valid||!Number.isSafeInteger(s)||s<1||
 (encoder&&(!encoder.validity.valid||!Number.isSafeInteger(encoder.valueAsNumber)))){out.textContent='请输入范围内的整数';delta.textContent='—';return}

@@ -67,9 +67,152 @@ let bytes=0,growth=0;for(const row of card.querySelectorAll('li')){if(row.datase
 const positions=n=>Number(window)?Math.min(n,Number(window)):Math.floor(n/Number(ratio));
 bytes+=Number(factor)*positions(s);growth+=Number(factor)*(positions(s+1)-positions(s))}
 const avg=bytes/s,fmt=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-out.textContent=fmt(avg)+' 字节/token（'+fmt(avg/1024)+' KiB/token）';delta.textContent=growth.toLocaleString('en-US')+' 字节'}})()</script></div></section><!-- END_MODEL_PARAMETERS --><div id="attentionMap"></div><section id="kimiOverview" class="sheet"><div class="sheetbar"><h2>架构总览</h2><div class="actions"><button id="zoomKimi" aria-pressed="false">放大总览</button></div></div><div class="plate" id="kimiPlate"><div class="kimi-layout"><svg xmlns="http://www.w3.org/2000/svg" id="kimiTower" viewBox="0 0 430 990" role="group" aria-label="Kimi K3 语言主干"></svg><div id="kimiInsets"></div></div></div></section>
+out.textContent=fmt(avg)+' 字节/token（'+fmt(avg/1024)+' KiB/token）';delta.textContent=growth.toLocaleString('en-US')+' 字节'}})()</script></div></section><!-- END_MODEL_PARAMETERS --><div id="attentionMap"></div><section id="kimiOverview" class="sheet"><div class="sheetbar"><h2>架构总览</h2><div class="actions"><button id="zoomKimi" aria-pressed="false">放大总览</button></div></div><div class="plate" id="kimiPlate"><div class="kimi-layout"><svg xmlns="http://www.w3.org/2000/svg" id="kimiTower" viewBox="0 0 430 990" role="group" aria-label="Kimi K3 语言主干"></svg><div><div id="kimiInsets"></div><svg id="kimiCards" role="group" aria-label="模型分支原理"></svg></div></div></div></section>
 <section hidden id="panel" class="sheet"><div class="sheetbar"><div><span class="path" id="path"></span><h2 id="title"></h2></div><div class="actions"><button id="back">← 上一级</button><button id="close">返回总览</button></div></div><div class="graph-intro"><p id="legend">箭头标注主要张量的 shape。橙色节点可继续展开。按无填充、无历史缓存的整段输入推导。</p><p id="kda-explanation" hidden><span id="kda-note">分头后的四个轴依次是批大小 B、序列长度 S、96 个头、每头 128 个特征。g 控制旧状态保留多少，β 控制新信息写入多少，z 调节读出后的输出。</span> 三路短卷积分别对 Q、K、V 使用 SiLU。KDA 算子对 Q/K 做 L2 归一化，从衰减分数计算 g，对写入分数取 sigmoid 得到 β。图中用 z 表示源码末尾的输出门。</p></div><div id="drawing"></div><p class="foot"><small>N 为当前专家收到的 token 数；L 为已有残差块数；P / M 为合并前后的视觉 token 数；S₀ 为合并前的文本序列长度。</small></p></section><footer class="foot">主图简写了残差路径。点击橙色块内的层号查看跨块聚合，点击「整模数据流」查看视觉输入的汇合位置。<br><a href="https://huggingface.co/moonshotai/Kimi-K3/blob/c7945ea0e737dcaddd22c68ddb7639b1407c081c/config.json">模型配置</a> · <a href="https://huggingface.co/moonshotai/Kimi-K3/blob/c7945ea0e737dcaddd22c68ddb7639b1407c081c/modeling_kimi_linear.py">参考实现</a></footer></div></div></main>
-<script id="attention-script">function attentionCounts(kinds) {
+<script id="attention-script">// Factor exact tandem repeats. Prefer the run covering the most layers, then its shortest period.
+function attentionCycles(kinds) {
+  const n=kinds.length, parts=[];
+  function segment(start,end){
+    let best=null;
+    for(let period=1;period*2<=end-start;period++){
+      let equal=0;
+      for(let i=end-period-1;i>=start;i--){
+        equal=kinds[i]===kinds[i+period]?equal+1:0;
+        const repeat=1+Math.floor(equal/period), span=repeat*period;
+        if(repeat>=2&&(!best||span>best.span||span===best.span&&
+          (period<best.period||period===best.period&&i<best.start)))best={start:i,period,repeat,span};
+      }
+    }
+    if(!best){if(start<end)parts.push({start,period:end-start,repeat:1,span:end-start});return}
+    segment(start,best.start);parts.push(best);segment(best.start+best.span,end);
+  }
+  segment(0,n);return parts;
+}
+function cycleSteps(kinds,part){
+  const runs=[];
+  for(let i=part.start;i<part.start+part.period;i++){
+    if(runs.at(-1)?.kind===kinds[i])runs.at(-1).count++;
+    else runs.push({kind:kinds[i],index:i,count:1});
+  }
+  return runs;
+}
+function projectionPolygon(group,box,widths){
+  if(!widths||!widths.every(v=>Number.isFinite(v)&&v>0)||widths[0]===widths[1])return;
+  const old=group.querySelector('rect,path,polygon');
+  if(!old)return;
+  const {x,y,width:w,height:h}=box;
+  const delta=Math.min(14,w*.085), inset=widths[1]<widths[0]?delta:-delta;
+  const p=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  for(const attr of ['fill','stroke','stroke-width','class'])if(old.hasAttribute(attr))p.setAttribute(attr,old.getAttribute(attr));
+  p.setAttribute('points',[[x+inset,y],[x+w-inset,y],[x+w+inset,y+h],[x-inset,y+h]].map(a=>a.join(',')).join(' '));
+  p.dataset.inputWidth=widths[0];p.dataset.outputWidth=widths[1];old.replaceWith(p);
+}
+function decorateProjections(svg,widthFor){
+  for(const node of svg.querySelectorAll('g.node')){
+    const shape=node.querySelector('rect,path,polygon'),key=node.querySelector('title')?.textContent;
+    if(shape&&key)projectionPolygon(node,shape.getBBox(),widthFor(key));
+  }
+}
+
+// Group consecutive attention types in one period. Each band points back to a real layer.
+function decoderBands(kinds,selected){
+  return attentionCycles(kinds).flatMap(part=>cycleSteps(kinds,part).map(run=>{
+    const offset=selected-part.start, slot=offset%part.period, start=run.index-part.start;
+    const inPart=offset>=0&&offset<part.span;
+    const active=inPart&&slot>=start&&slot<start+run.count;
+    const index=active?selected:run.index+(inPart?Math.floor(offset/part.period)*part.period:0);
+    return {part,run,index,active,compact:part.repeat===1&&run.count===1&&!active};
+  }));
+}
+
+// Leave room between sublayers for a run title and between cycles for the outer multiplier.
+function layoutDecoderRows(rows,top,pitch){
+  let y=top;
+  for(let i=rows.length-1;i>=0;i--){
+    const band=rows[i].band, previous=rows[i+1]?.band;
+    if(i<rows.length-1)y+=band===previous?pitch:band&&previous&&band.part===previous.part?102:140;
+    rows[i].y=y;
+    if(band){band.bottom=y;band.top??=y}
+  }
+}
+
+function drawDecoderBands(svg,bands,first,right,select,open){
+  function add(tag,attrs,parent,content=''){
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+    el.textContent=content;parent.append(el);return el;
+  }
+  function label(g,x,y,value,size,color){
+    return add('text',{x,y,fill:color,'font-size':size,'font-weight':700,'font-family':'Arial,sans-serif'},g,value);
+  }
+  function frame(g,x,y,w,h,color){
+    add('rect',{x,y,width:w,height:h,rx:7,fill:'transparent',stroke:color,'stroke-width':1.5,'stroke-dasharray':'8 5'},g);
+  }
+  function button(g,title,callback){
+    g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label',title);
+    g.onclick=callback;g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();callback()}};
+  }
+  for(const part of new Set(bands.map(b=>b.part))){
+    const members=bands.filter(b=>b.part===part);
+    if(part.repeat>1){
+      const g=add('g',{class:'cycle-frame','data-repeat':part.repeat},svg);
+      const top=members.at(-1).top-67,bottom=members[0].bottom+36;
+      frame(g,9,top,right-9,bottom-top,'#8356aa');
+      label(g,12,top-6,part.repeat+' ×',22,'#75429e');
+      label(g,24,top+18,'Block',14,'#75429e');
+    }
+    for(const band of members){
+      const {run,index,active,compact}=band;
+      if(compact)continue; // The singleton is drawn as an operator directly on the main axis.
+      const top=band.top-41,g=add('g',{class:'cycle-run','data-count':run.count,'data-layer':index+first},svg);
+      button(g,'切换到层 '+(index+first)+' · '+run.kind,()=>select(index));
+      frame(g,67,top,right-75,band.bottom+24-top,active?'#25715c':'#647181');
+      if(part.repeat>1)label(g,21,top+19,run.count+' ×',18,'#242f3e');
+      label(g,76,top+19,run.kind,15,'#253e50');
+      const badge=add('g',{class:'layer-detail'},svg);
+      button(badge,'展开层 '+(index+first)+' · '+run.kind,()=>open(index,badge));
+      add('rect',{x:right-98,y:top+3,width:81,height:20,rx:4,fill:active?'#d5ecdd':'#fff',stroke:'#8ca79a'},badge);
+      label(badge,right-92,top+18,'层 '+(index+first)+' ↗',13,'#285842');
+    }
+  }
+}
+
+function drawMechanismCards(svg,cards,cols=3){
+  const ns=svg.namespaceURI;
+  function add(tag,attrs,parent=svg,content=''){
+    const node=document.createElementNS(ns,tag);
+    for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+    node.textContent=content;parent.append(node);return node;
+  }
+  function label(parent,x,y,value,size=16,color='#263750',weight=450){
+    return add('text',{x,y,fill:color,'font-family':'Arial, sans-serif','font-size':size,'font-weight':weight},parent,value);
+  }
+  function action(g,title,fn){
+    if(!fn)return;
+    g.setAttribute('role','button');g.setAttribute('tabindex','0');g.setAttribute('aria-label',title);
+    g.onclick=fn;g.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();fn()}};
+  }
+  const ch=147,height=52+Math.ceil(cards.length/cols)*ch;
+  svg.setAttribute('viewBox','0 0 '+(cols*312+6)+' '+height);
+  label(svg,8,30,'各分支如何计算',23,'#233252',700);
+  cards.forEach(([name,lines,fn,steps],i)=>{
+    const x=8+(i%cols)*312, y=43+Math.floor(i/cols)*ch,g=add('g',{});
+    action(g,name,fn);
+    add('rect',{x,y,width:294,height:ch-6,rx:10,fill:i%2?'#f5f8fc':'#f4f8f2',stroke:'#b7c6c4'},g);
+    label(g,x+14,y+27,name,17,'#23463c',700);
+    if(steps){
+      steps.forEach((step,j)=>{
+        const sx=x+12+j*93;
+        add('rect',{x:sx,y:y+41,width:80,height:27,rx:5,fill:'#fff',stroke:'#94b5bc'},g);
+        label(g,sx+6,y+60,step,13);
+        if(j<steps.length-1)label(g,sx+80,y+60,'→',13);
+      });
+    }
+    lines.forEach((v,j)=>label(g,x+14,y+(steps?91:55)+j*23,v,14));
+  });
+  return height;
+}
+function attentionCounts(kinds) {
   const counts=new Map();
   for(const kind of kinds)counts.set(kind,(counts.get(kind)||0)+1);
   return counts;
@@ -110,6 +253,14 @@ function attentionMap(host, kinds, firstLayer, initial, onSelect, engramLayers=[
     status.textContent=buttons[i].title
   }
   root.append(header);if(counts.size>1||engramLayers.length)root.append(legend);
+  if(counts.size>1){
+    const cycles=document.createElement('p');cycles.className='cycle-pattern';
+    cycles.textContent=attentionCycles(kinds).map(p=>{
+      const unit=cycleSteps(kinds,p).map(r=>r.kind+(r.count>1?' × '+r.count:'')).join(' → ');
+      return p.repeat>1?'〔'+unit+'〕× '+p.repeat:unit;
+    }).join(' → ');
+    root.append(cycles);
+  }
   root.append(strip);host.replaceChildren(root);select(initial);return select
 }
 
@@ -266,6 +417,15 @@ function labelVariant(node,id){
    label.setAttribute('textLength',width);label.setAttribute('lengthAdjust','spacingAndGlyphs')
  }
 }
+// Logical feature widths of the fixed Kimi K3 checkpoint (per token).
+const kimiProjections={
+ model:{head:[7168,163840]},query:{a:[7168,1536],b:[1536,18432]},
+ kv:{p:[7168,576],latent:[512,24576]},mla:{gate:[7168,12288],out:[12288,7168]},
+ kda:{qkv:[7168,36864],beta:[7168,96],out:[12288,7168]},router:{logits:[7168,896]},
+ moe:{down:[7168,3584],up:[3584,7168]},expert:{w1:[3584,3072],w3:[3584,3072],w2:[3072,3584]},
+ shared:{w1:[7168,6144],w3:[7168,6144],w2:[6144,7168]},dense:{w1:[7168,33792],w3:[7168,33792],w2:[33792,7168]},
+ encoder:{q:[1024,4608],o:[1536,1024],m:[1024,4096],d:[4096,1024]},merge:{p:[4096,7168]}
+};
 function layoutKey(key){
  if(key!=='block')return resolve(key);
  return selectedLayer===1?'blockFirst':(selectedLayer-1)%12===0?'blockBoundary':'block'
@@ -288,6 +448,7 @@ function show(){
  const area=el('drawing');if(!layouts[k]){area.replaceChildren(fallback(resolve(key)));return}
  area.innerHTML=layouts[k];const fig=area.querySelector('svg');fig.removeAttribute('height');fig.style.width=Math.max(fig.viewBox.baseVal.width,340)+'px';
  area.querySelectorAll('.tensor-label text').forEach(t=>t.textContent=shape(t.textContent));positionFlowLabels(fig);fig.style.width=Math.max(fig.viewBox.baseVal.width,340)+'px';fig.removeAttribute('height');
+ decorateProjections(fig,key=>kimiProjections[k]?.[key]);
  area.querySelectorAll('.node:not(.tensor-label)').forEach(g=>{
  const id=g.querySelector('title').textContent;
  labelVariant(g,id);
@@ -304,16 +465,21 @@ el('zoomKimi').onclick=()=>{const on=el('kimiPlate').classList.toggle('zoom');el
 if(matchMedia('(max-width:800px)').matches)el('dimensionTools').open=false;
 el('close').onclick=closePanel;el('back').onclick=()=>{stack.pop();show()};document.addEventListener('keydown',e=>{if(e.key==='Escape'&&stack.length)closePanel()});el('vision').onclick=e=>openNode('vision',e.currentTarget);
 function updateLayer(){
- const first=selectedLayer===1,boundary=(selectedLayer-1)%12===0;
+ const first=selectedLayer===1;
  el('kimiOverview').hidden=false;
- const rows=[
-   ['Token IDs','ids','[B, S₀]'],['词嵌入与视觉位置合并','model',H],
-   ...(!first?[['注意力前 · Block Attention Residual','attres',H]]:[]),
-   ['输入 RMSNorm','n1',H],[fullLayers.has(selectedLayer)?'Gated MLA · 全注意力':'KDA · 线性注意力','attention',H],
-   [boundary?'注意力输出成为新前缀':'注意力输出 + 当前前缀','block',H],
-   ['FFN 前 · Block Attention Residual','attres',H],['FFN RMSNorm','n2',H],
-   [first?'稠密 FFN':'Stable LatentMoE','ff',H],['前馈输出 + 更新后的前缀','block',H],
-   ['输出 Attention Residual','attres',H],['Final RMSNorm','norm',H],['词表投影','head','[B, S, 163840]'],['Logits',null,null]];
+ const bands=decoderBands(layerKinds.map((_,i)=>fullLayers.has(i+1)?'Gated MLA':'KDA'),selectedLayer-1);
+ const rows=[['Token IDs','ids','[B, S₀]'],['词嵌入与视觉位置合并','model',H]];
+ for(const band of bands){
+   const layer=band.index+1,boundary=band.index%12===0;
+   const stages=band.compact?[[`层 ${layer} · ${band.run.kind}`,'select',H]]:[
+     ...(layer===1?[]:[['注意力前 · Block Attention Residual','attres',H]]),
+     ['输入 RMSNorm','n1',H],[band.run.kind,'attention',H],
+     [boundary?'注意力输出成为新前缀':'注意力输出 + 当前前缀','block',H],
+     ['FFN 前 · Block Attention Residual','attres',H],['FFN RMSNorm','n2',H],
+     [layer===1?'稠密 FFN':'Stable LatentMoE','ff',H],['前馈输出 + 更新后的前缀','block',H]];
+   for(const row of stages){row.band=band;rows.push(row)}
+ }
+ rows.push(['输出 Attention Residual','attres',H],['Final RMSNorm','norm',H],['词表投影','head','[B, S, 163840]'],['Logits',null,null]);
  svg.replaceChildren();
  function add(tag,attrs,parent=svg,content=''){
    const n=document.createElementNS(ns,tag);
@@ -325,37 +491,59 @@ function updateLayer(){
    g.onclick=()=>openNode(key,g);
    g.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();g.onclick()}}
  }
- const y=i=>927-i*64,x=198;
- const top=y(rows.length-5)-28, bottom=y(2)+27;
- add('rect',{x:5,y:53,width:420,height:915,rx:16,fill:'#ebf2ed',stroke:'#405e50'});
- add('rect',{x:16,y:top,width:398,height:bottom-top,rx:13,fill:'#ffe1ad',stroke:'#8b6538'});
+ const jump=i=>el('attentionMap').querySelectorAll('.attention-strip button')[i].click();
+ const openAt=(i,key,target)=>{
+   if(i!==selectedLayer-1){jump(i);target=el('attentionMap').querySelector('[aria-pressed=true]')}
+   openNode(key,target);
+ };
+ layoutDecoderRows(rows,87,59);
+ const y=i=>rows[i].y,x=198,height=y(0)+47;
+ svg.setAttribute('viewBox','0 0 436 '+height);
+ add('rect',{x:4,y:52,width:428,height:height-60,rx:12,fill:'#fff',stroke:'#9faea4'});
  add('text',{x:215,y:30,'text-anchor':'middle','font-size':22,fill:'#205e49'},svg,'语言主干 · 93 层');
- const badge=add('g',{});button(badge,'block','展开解码层 '+selectedLayer);
- add('rect',{x:19,y:top+3,width:60,height:23,rx:5,fill:'#fff4d9',stroke:'#a77b42'},badge);
- add('text',{x:49,y:top+19,'font-size':13,'text-anchor':'middle'},badge,'层 '+selectedLayer);
- const prefixRow=rows.findIndex(row=>row[1]==='block');
- function prefixBypass(start,end){
-   const rail=365,from=y(start)-20,to=y(end);
+ drawDecoderBands(svg,bands,1,426,jump,(i,target)=>openAt(i,'block',target));
+ function prefixBypass(from,to){
+   const rail=387;
    add('path',{d:'M198 '+from+' H'+rail+' V'+to+' H313',fill:'none',stroke:'#526b57'});
    add('path',{d:'M319 '+(to-3)+' l-6 3 6 3Z',fill:'#526b57'});
    const label=add('text',{x:rail-4,y:(from+to)/2,class:'flow-label','text-anchor':'middle',
      transform:'rotate(-90 '+(rail-4)+' '+((from+to)/2)+')'});
    label.dataset.shape=H;label.textContent=shape(H)
  }
- if(!boundary)prefixBypass(1,prefixRow);
- prefixBypass(prefixRow,rows.findIndex(row=>row[1]==='ff')+1);
+ for(const band of bands.filter(b=>!b.compact)){
+   const block=rows.filter(row=>row.band===band);
+   const merges=block.filter(row=>row[1]==='block');
+   if(band.index%12!==0)prefixBypass(band.bottom+24,merges[0].y);
+   prefixBypass(merges[0].y-15,merges[1].y)
+ }
  rows.forEach(([label,key,shapeText],i)=>{
    const cy=y(i);
    if(i+1<rows.length){
-     add('path',{d:'M198 '+(cy-15)+' V'+(cy-47),stroke:'#415a4c',fill:'none'});
-     add('path',{d:'M194 '+(cy-44)+' l4 -6 4 6Z',fill:'#415a4c'});
+     const end=y(i+1)+15;
+     add('path',{d:'M198 '+(cy-15)+' V'+end,stroke:'#415a4c',fill:'none'});
+     add('path',{d:'M194 '+(end+6)+' l4 -6 4 6Z',fill:'#415a4c'});
      const t=add('text',{x:x+8,y:cy-29,'font-size':12,fill:'#81551c',class:'flow-label'});
      t.dataset.shape=shapeText;t.textContent=shape(shapeText)
    }
-   const g=add('g',{});if(key)button(g,key,label);
+   const g=add('g',{});if(key){
+     button(g,key,label);
+     const band=rows[i].band;
+     if(band)g.onclick=key==='select'?()=>jump(band.index):()=>openAt(band.index,key,g);
+   }
    add('rect',{x:x-114,y:cy-14,width:228,height:28,rx:7,fill:key==='attention'?'#275d4b':'#fff',stroke:'#506a59'},g);
+   if(key==='head')projectionPolygon(g,{x:x-114,y:cy-14,width:228,height:28},[7168,163840]);
    add('text',{x,y:cy+5,'text-anchor':'middle','font-size':14,fill:key==='attention'?'white':'#19392e'},g,label)
  });
+ const cards=el('kimiCards');cards.replaceChildren();
+ const open=k=>()=>openNode(k,el('whole'));
+ drawMechanismCards(cards,[
+ ['KDA · 线性注意力',['Q/K/V → 短卷积','衰减门与写入门更新循环状态','读出 → 门控 RMSNorm → 投影'],open('kda'),['短卷积', '循环状态', '输出门']],
+ ['Gated MLA · 全注意力',['低秩 Query、压缩 KV → 展开','因果注意力 → 按输出门加权','合并各头 → 输出投影'],open('mla'),['低秩投影', '全注意力', '门控读出']],
+ ['块间注意力残差',['当前前缀与历史块堆叠','归一化打分 → Softmax → 加权和','每 12 层产生新的残差块'],open('attres'),['历史块', '归一打分', '加权求和']],
+ ['稠密 FFN 与潜空间 MoE',['第 1 层用稠密 FFN，其余用 MoE','896 选 16 → 降维路由 → 加权汇总','升维后与 2 个共享专家的输出相加'],open('moe'),['路由降维', '专家汇总', '升维相加']],
+ ['视觉分支 · MoonViT',['图像 / 视频 patch → 编码 × 27','时间池化、2×2 空间重排','PatchMerger V2 → 文本占位'],open('vision'),['MoonViT', '池化重排', '视觉投影']],
+ ['文本输入与输出',['词嵌入与视觉 token 合并','93 层 → 输出残差聚合 → RMSNorm','词表投影 7168 → 163840'],open('model'),['合并输入', '解码栈', '词表输出']]
+ ],2);
  const host=el('kimiInsets');host.replaceChildren();
  for(const [key,title] of [['block','解码层 '+selectedLayer+' · 前缀与历史残差块'],[first?'dense':'moe',first?'首层稠密 FFN':'潜空间路由专家与共享专家']]){
    const sec=document.createElement('section'),link=document.createElement('button');
@@ -372,6 +560,7 @@ function updateLayer(){
    for(const caption of fig.querySelectorAll('.tensor-label text')){
      caption.dataset.shape=caption.textContent;caption.classList.add('kimi-shape');caption.textContent=shape(caption.dataset.shape)
    }
+   decorateProjections(fig,id=>kimiProjections[layoutKey(key)]?.[id]);
    positionFlowLabels(fig)
  }
  show()

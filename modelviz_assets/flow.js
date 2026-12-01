@@ -1,3 +1,20 @@
+function projectionWidths(graph,id){
+  const declared=graph.projections?.[id];
+  if(declared)return declared;
+  const label=graph.nodes[id][0];
+  if(!/投影|\blinear\b|\w_proj\b|升维|降维/i.test(label)||/缓存|拆分|拼接|分头|→/.test(label))return;
+  // Infer only from a single unambiguous input/output layout with identical token axes.
+  function layout(rows){
+    const shapes=new Set(rows.map(e=>e[2].trim()));
+    if(shapes.size!==1)return;
+    const match=/^\[([^\[\]]+)\]$/.exec([...shapes][0]);
+    if(!match)return;
+    const axes=match[1].split(',').map(v=>v.trim()),width=Number(axes.pop());
+    if(Number.isSafeInteger(width)&&width>0)return {axes:axes.join(','),width};
+  }
+  const input=layout(graph.edges.filter(e=>e[1]===id)),output=layout(graph.edges.filter(e=>e[0]===id));
+  if(input&&output&&input.axes===output.axes)return [input.width,output.width];
+}
 function flowDot(nodes, edges) {
   const outgoing=nodes.map(()=>[]), incoming=nodes.map(()=>0);
   edges.forEach(([a,b],i)=>{outgoing[a].push(i);incoming[b]++});

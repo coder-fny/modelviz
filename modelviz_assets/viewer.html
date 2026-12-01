@@ -36,6 +36,9 @@ const selectMappedLayer=model.overview?null:
  });
 if(model.overview){
  document.body.classList.add('has-cover');
+ if(model.config.model_type==='glm5_next'){
+   document.querySelector('.sheet').after(el('modelParameters'));
+ }
  el('home').hidden=false;el('towerNav').hidden=false;
  const tower=model.overview, cover=el('cover');
  const zoom=el('zoomTower');
@@ -49,7 +52,9 @@ if(model.overview){
    }
  }
  const drawTower=i=>renderTower(cover,tower,i,kinds);
- const initial=Math.min(14,tower.layers.length-1);
+ const sparseMoE=model.config.model_type==='glm5_next'
+   ?config.layer_types.findIndex((kind,i)=>kind==='deepseek_sparse_attention'&&config.mlp_layer_types[i]==='sparse'):-1;
+ const initial=sparseMoE>=0?sparseMoE:Math.min(14,tower.layers.length-1);
  const engramLayers=tower.layers.flatMap(({graph},i)=>
    model.graphs[graph].nodes.some(([,child])=>model.graphs[child]?.path==='engram')?[i]:[]);
  attentionMap(el('attentionMap'),kinds.length?kinds:tower.layers.map(()=>''),0,initial,drawTower,engramLayers);
@@ -96,6 +101,16 @@ async function display(target){
  if(description&&!leaf){
    const note=document.createElement('p');note.textContent=description;area.append(note)
  }
+ if(graph?.illustrations&&!leaf){
+   const gallery=document.createElement('section');gallery.className='mechanism-figures';
+   gallery.setAttribute('aria-label','原理图解');
+   for(const {title,caption,src} of graph.illustrations){
+     const figure=document.createElement('figure'),img=document.createElement('img'),text=document.createElement('figcaption');
+     img.src=src;img.alt=title;text.textContent=caption;
+     figure.append(img,text);gallery.append(figure);
+   }
+   area.append(gallery);
+ }
  if(semantics?.detail&&!leaf){
    const button=document.createElement('button');button.textContent='查看 KDA 源码推导图（无缓存）';
    button.onclick=()=>go(selectPath(semantics.detail));area.append(button)
@@ -126,6 +141,7 @@ async function display(target){
  }
  if(!svg)svg=railFlowSvg(shown.nodes,shown.edges);
  area.append(svg);positionFlowLabels(svg);
+ decorateProjections(svg,key=>projectionWidths(graph,sourceId(Number(key.slice(1)))));
  svg.querySelectorAll('.node:not(.tensor-label)').forEach(n=>{
    const id=sourceId(Number(n.querySelector('title').textContent.slice(1)));
    if(leaf&&id===target.id)return;
