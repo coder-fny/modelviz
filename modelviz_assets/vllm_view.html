@@ -27,9 +27,20 @@ body.runtime-open>main{display:none!important}
 .rv-operator-diagram svg{width:auto;max-width:100%;height:auto}
 #rv-layers .attention-strip button[aria-pressed=true]{background:#195c54;color:white}
 @media(max-width:850px){.rv-grid{grid-template-columns:1fr}#runtime-view,#runtime-tabs{width:96%}}
-</style>
+.branch-layout:not([hidden]){display:grid;grid-template-columns:minmax(300px,.75fr) minmax(0,1.25fr);align-items:start;gap:20px}
+.branch-layout>.tower{width:100%;min-width:0}
+.branch-layout>div,.branch-panels{min-width:0}
+.branch-panels{display:grid;gap:16px;margin-top:12px}
+.branch-panel{min-width:0;border:2px dashed var(--accent);border-radius:14px;padding:12px;background:#fff;--accent:#dd8a32}
+.branch-panel.experts{--accent:#5383cc}.branch-panel.dense{--accent:#80a94c}
+.branch-panel button{display:inline-block;border:none;background:none;color:#173c49;font:700 18px system-ui;cursor:pointer}
+.branch-panel small{display:block;color:#4e6763;margin:.3em}
+.branch-diagram{max-width:100%;overflow:auto;text-align:center}
+.branch-diagram svg{max-width:none!important;display:block;margin:0 auto}
+.branch-panel .node{cursor:pointer}
+@media(max-width:760px){.branch-layout:not([hidden]){grid-template-columns:1fr}}</style>
 <nav id="runtime-tabs" aria-label="图的实现依据"><button id="rv-tab" aria-pressed="true">vLLM 实现图</button><button id="rv-reference" aria-pressed="false">模型结构与缓存估算</button></nav>
-<section id="runtime-view"><h1 id="rv-title"></h1><p id="rv-meta"></p><div class="rv-params" id="rv-params"></div><div id="rv-layers"></div><div class="rv-grid"><section class="rv-card"><h2>语言主干</h2><div id="rv-tower"></div></section><section class="rv-card" id="rv-detail"><h2 id="rv-selected"></h2><p id="rv-story"></p><div id="runtime-roles"></div><div id="rv-trace"></div></section></div></section>
+<section id="runtime-view"><h1 id="rv-title"></h1><p id="rv-meta"></p><div class="rv-params" id="rv-params"></div><div id="rv-layers"></div><div class="rv-grid"><section class="rv-card"><h2>语言主干</h2><div id="rv-tower"></div></section><section class="rv-card" id="rv-detail"><h2 id="rv-selected"></h2><p id="rv-story"></p><div id="runtime-roles"></div><div id="rv-panels"></div><div id="rv-trace"></div></section></div></section>
 <script>(function(data){
 /* APPLICATION */
 })(/* PAYLOAD */);</script>

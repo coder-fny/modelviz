@@ -233,6 +233,18 @@ function renderTower(cover, tower, layerIndex, kinds) {
     for(const [id,v] of pos)node(g,id,v.x,v.y,v.w,plate?'#d1ecae':'#fff');
   }
   const panels=selected.panels;
+  if(!plate && window.modelvizBranchPanels){
+    svg.setAttribute('viewBox','0 0 475 '+(bottom+39));
+    cover.classList.add('branch-layout');
+    const host=document.createElement('div');
+    cover.append(host);
+    window.modelvizBranchPanels(host,layerIndex,(key)=>{
+      const target=key==='dense'||key==='moe'?panels.at(-1):
+        byPath.get(block.path+'.self_attn')??byPath.get(block.path+'.attention');
+      go(target??selected.graph);
+    });
+    return;
+  }
   if(tower.traceLayers){
     const path=block.path+'.self_attn';
     const sections=[[model.graphs[panels.at(-1)],86,470],[model.graphs[byPath.get(path)],630,850]];

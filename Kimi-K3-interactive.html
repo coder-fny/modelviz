@@ -545,6 +545,10 @@ function updateLayer(){
  ['文本输入与输出',['词嵌入与视觉 token 合并','93 层 → 输出残差聚合 → RMSNorm','词表投影 7168 → 163840'],open('model'),['合并输入', '解码栈', '词表输出']]
  ],2);
  const host=el('kimiInsets');host.replaceChildren();
+ if(window.modelvizBranchPanels){
+   window.modelvizBranchPanels(host,selectedLayer-1,key=>openNode(key==='dense'||key==='moe'?key:'attention',host));
+   show();return;
+ }
  for(const [key,title] of [['block','解码层 '+selectedLayer+' · 前缀与历史残差块'],[first?'dense':'moe',first?'首层稠密 FFN':'潜空间路由专家与共享专家']]){
    const sec=document.createElement('section'),link=document.createElement('button');
    link.textContent=title;link.onclick=()=>openNode(key,link);sec.append(link);host.append(sec);

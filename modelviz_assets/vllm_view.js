@@ -9,7 +9,10 @@ function showRuntime(on){
   id('rv-reference').setAttribute('aria-pressed',String(!on));
 }
 id('rv-tab').onclick=()=>showRuntime(true);
-id('rv-reference').onclick=()=>showRuntime(false);
+id('rv-reference').onclick=()=>{
+  showRuntime(false);
+  original.querySelector('.attention-strip button[aria-pressed="true"]')?.click();
+};
 function tag(name,txt='',parent){
   const node=document.createElement(name);node.textContent=txt;
   if(parent)parent.append(node);
@@ -75,6 +78,9 @@ function select(i,key){
     b.onclick=()=>select(i,k);
   }
   tower();detail();
+  branchPanels(id('rv-panels'),i,k=>{
+    select(i,k);id('rv-trace').scrollIntoView({block:'start'});
+  });
 }
 const selectStrip=attentionMap(id('rv-layers'),data.kinds,0,0,i=>select(i),cfg.engram_layer_ids||[]);
 function tower(){
@@ -133,7 +139,7 @@ function detail(){
     const fig=tag('details','',host),caps={moe:'例示两个已选专家的加权和，实际激活数见页首。',kda:'连续两个 token 依次更新同一个固定尺寸的递归状态。',engram:'示例只画一个 N-gram 和一个哈希头的查表过程。',pool:'池索引如何展开为历史位置',tail:'未成池位置的环形缓冲区'};
     tag('summary','查看原理图',fig);const im=tag('img','',fig);im.src=data.images[role];im.alt=caps[role];tag('p',caps[role],fig);
   }
-  operatorDiagram(host);
+  if(['pool','head'].includes(role)&&method===r.entry)drawBranch(host,layer,role);
   if(role==='pool'){
     const p=tag('p','每 4 个位置共享一个索引键。最多选 512 个完整池，展开为 2,048 个历史位置，再追加 0–3 个尾部位置。展开缓冲区宽度为 2,051，有效位置数随可见历史变化。 ',host);
     link(p,'CUDA 展开实现',base+'vllm/models/glm5next/nvidia/ops/kpool_compress.py#L907');
@@ -158,4 +164,35 @@ function detail(){
     const rest=tag('details','',host);tag('summary','查看其余张量与辅助调用',rest);list(rest,calls.filter(c=>!visible.includes(c)));
   }
 }
+const layouts=new Map();
+const diagramEngine=Viz.instance();
+function drawBranch(host,index,key){
+  const {nodes,edges,widths}=operatorSpec(index,key);
+  const box=tag('div','',host);box.className='branch-diagram';
+  const dot=flowDot(nodes,edges),signature=dot;
+  if(!layouts.has(signature))layouts.set(signature,diagramEngine.then(v=>v.renderSVGElement(dot)).catch(()=>railFlowSvg(nodes,edges)));
+  layouts.get(signature).then(template=>{
+    if(!box.isConnected)return;
+    const svg=template.cloneNode(true);box.append(svg);
+    positionFlowLabels(svg);
+    for(const g of svg.querySelectorAll('g.node')){
+      const n=Number(g.querySelector('title').textContent.slice(1));
+      const s=g.querySelector('path,polygon,rect');s.setAttribute('fill',key==='dense'?'#d1ecae':key==='moe'?'#cee3ff':'#ffda9e');
+      if(widths.has(n))projectionPolygon(g,s.getBBox(),widths.get(n));
+    }
+    const vb=svg.viewBox.baseVal;
+    svg.style.width=vb.width+'px';svg.style.minWidth=(vb.width*.9)+'px';svg.style.height='auto';
+  });
+}
+function branchPanels(host,index,open){
+  host.replaceChildren();host.classList.add('branch-panels');
+  for(const key of [data.ffn[index],attention(index)]){
+    const card=tag('section','',host);card.className='branch-panel '+(key==='moe'?'experts':key==='dense'?'dense':'attention');
+    const title=key==='dense'?'Dense FFN':key==='moe'?'MoE · 路由专家':data.kinds[index];
+    const btn=tag('button',title+' ↗',card);btn.onclick=()=>open(key);
+    tag('small','vLLM · 层 '+index+' · TP = 1',card);drawBranch(card,index,key);
+    card.addEventListener('click',e=>{if(e.target.closest('g.node'))open(key)});
+  }
+}
+window.modelvizBranchPanels=branchPanels;
 select(0);showRuntime(true);

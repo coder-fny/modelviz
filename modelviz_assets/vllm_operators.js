@@ -1,6 +1,5 @@
 // The activation layouts in this view are logical, with tensor parallelism set to one.
-function operatorDiagram(host) {
-  if(method!==data.roles[role].entry || !['attn','sparse','kda','pool','head','moe','dense'].includes(role))return;
+function operatorSpec(layer,role) {
   const nodes=[], edges=[], widths=new Map();
   function op(label,w){const n=nodes.push([label,null])-1;if(w)widths.set(n,w);return n}
   const connect=(a,b,axes)=>edges.push([a,b,axes]);
@@ -60,12 +59,5 @@ function operatorDiagram(host) {
     if(sparse){const idx=op('稀疏块索引器');connect(p,idx,'index Q / K');connect(idx,a,'选中块 ID')}
     connect(a,down,H(heads*dim));connect(down,output(),shape);
   }
-  const box=tag('div','',host);box.className='rv-operator-diagram';
-  const diagram=railFlowSvg(nodes,edges);box.append(diagram);
-  diagram.querySelector('marker').id='rv-operator-arrow';
-  for(const e of diagram.querySelectorAll('[marker-end]'))e.setAttribute('marker-end','url(#rv-operator-arrow)');
-  for(const [i,pair] of widths){
-    const g=diagram.querySelectorAll('g.node')[i],rect=g.querySelector('rect');
-    projectionPolygon(g,rect.getBBox(),pair);
-  }
+  return {nodes,edges,widths};
 }

@@ -61,6 +61,8 @@ def attach(html, config):
     flow = (ROOT/"flow.js").read_text("utf8")
     operator = (ROOT/"vllm_operators.js").read_text("utf8")
     script = flow + "\n" + operator + "\n" + script
+    if arch == "KimiK3ForConditionalGeneration":
+        script = (ROOT/"viz-global.js").read_text("utf8") + "\n" + script
     widget = (ROOT/"vllm_view.html").read_text("utf8").replace("/* PAYLOAD */",json.dumps(data,ensure_ascii=False,separators=(",",":")).replace("<","\\u003c")).replace("/* APPLICATION */",script)
     # Place after existing report scripts. Old reports may omit the closing body tag.
     at = html.lower().rfind("</body>")
